@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 
@@ -148,4 +149,77 @@ func TestSearchOpensReadyToType(t *testing.T) {
 	}
 	d.assertContains("warehouse-password")
 	d.assertNotContains("db-connection-string")
+}
+
+// hangingVault never answers for one vault, as an unreachable private
+// endpoint behaves: the call sits until its context expires.
+type hangingVault struct {
+	*azure.Fake
+	hangs string
+}
+
+func (h hangingVault) ListSecrets(ctx context.Context, uri string) ([]azure.SecretMeta, error) {
+	if strings.Contains(uri, h.hangs) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return h.Fake.ListSecrets(ctx, uri)
+}
+
+func TestSearchShowsResultsWhileAVaultIsStillHanging(t *testing.T) {
+	d := newDriver(t, Options{
+		Client:       hangingVault{Fake: azure.NewFake(), hangs: "kv-data-dev"},
+		Subscription: "contoso-dev",
+	})
+
+	// Start the search but deliver only the vault that answers.
+	cmd := d.m.beginSearch()
+	d.m.addSearchResult(vaultSearchedMsg{
+		vault:   azure.Vault{Name: "kv-app-dev", URI: "https://kv-app-dev.vault.azure.net/"},
+		secrets: []azure.SecretMeta{{Name: "db-connection-string", Enabled: true}},
+	})
+	_ = cmd
+
+	// The reachable vault's secrets are usable now, before the other replies.
+	d.assertContains("db-connection-string")
+	if d.m.searchPending != 1 {
+		t.Fatalf("one vault should still be outstanding, got %d", d.m.searchPending)
+	}
+	d.assertContains("still answering")
+}
+
+func TestSearchPerVaultTimeoutDoesNotBlockTheRest(t *testing.T) {
+	// A hanging vault must not stop the search from completing: each vault
+	// runs under its own timeout.
+	d := newDriver(t, Options{
+		Client:       hangingVault{Fake: azure.NewFake(), hangs: "kv-data-dev"},
+		Subscription: "contoso-dev",
+		Timeout:      50 * time.Millisecond,
+	})
+	d.key("F")
+
+	if d.m.searchPending != 0 {
+		t.Fatalf("every vault should have reported, %d outstanding", d.m.searchPending)
+	}
+	d.assertContains("db-connection-string") // the reachable vault
+	d.assertContains("could not be listed")  // the hanging one
+	if d.m.searchUnreadable != 1 {
+		t.Fatalf("unreadable = %d, want 1", d.m.searchUnreadable)
+	}
+}
+
+func TestLateVaultAnswerAfterClosingIsIgnored(t *testing.T) {
+	d := search(t, Options{})
+	d.key("esc")
+	d.key("esc") // back to browsing
+	before := len(d.m.searchHits)
+
+	d.send(vaultSearchedMsg{
+		vault:   azure.Vault{Name: "kv-late", URI: "https://kv-late.vault.azure.net/"},
+		secrets: []azure.SecretMeta{{Name: "late-secret", Enabled: true}},
+	})
+	if len(d.m.searchHits) != before {
+		t.Fatal("a vault answering after the search closed must be ignored")
+	}
+	d.assertNotContains("late-secret")
 }

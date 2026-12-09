@@ -47,6 +47,11 @@ func summarize(m tea.Msg) string {
 		return fmt.Sprintf("%d versions of %s", len(m.versions), m.name)
 	case writeDoneMsg:
 		return "write done: " + m.what
+	case vaultSearchedMsg:
+		if m.err != nil {
+			return "search: " + m.vault.Name + " failed"
+		}
+		return fmt.Sprintf("search: %d secrets in %s", len(m.secrets), m.vault.Name)
 	case errMsg:
 		if m.diag == nil {
 			return "error"

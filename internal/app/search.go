@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"sort"
-	"sync"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -18,70 +17,79 @@ type searchHit struct {
 	meta  azure.SecretMeta
 }
 
-// searchLoadedMsg carries the result of a fan-out across every vault.
-type searchLoadedMsg struct {
-	hits []searchHit
-	// unreadable counts vaults that refused a list call, usually RBAC.
-	unreadable int
+// vaultSearchedMsg is one vault's contribution to a search. Each vault
+// reports on its own, so a vault that is slow or unreachable delays only its
+// own results and never the ones already on screen.
+type vaultSearchedMsg struct {
+	vault   azure.Vault
+	secrets []azure.SecretMeta
+	err     error
 }
 
-// searchConcurrency bounds the parallel list calls so a tenant with many
-// vaults doesn't open one connection per vault at once.
-const searchConcurrency = 8
-
-// searchAllVaults lists the secrets of every vault in the current
-// subscription at once and collects them into one list. A vault that refuses
-// is counted rather than failing the whole search: partial results are more
-// useful than none.
+// searchAllVaults starts one list call per vault. Bubble Tea runs the
+// commands concurrently, so results stream in as each vault answers rather
+// than waiting for the slowest.
+//
+// ponytail: unbounded fan-out, one call per vault. Add a semaphore if a
+// tenant has enough vaults to hit ARM throttling.
 func (m Model) searchAllVaults() tea.Cmd {
-	vaults := append([]azure.Vault(nil), m.vaults...)
-	client, timeout := m.client, m.timeout
-
-	return func() tea.Msg {
-		// One budget for the whole sweep, not per vault.
-		ctx, cancel := context.WithTimeout(context.Background(), timeout*3)
-		defer cancel()
-
-		var (
-			mu         sync.Mutex
-			hits       []searchHit
-			unreadable int
-			wg         sync.WaitGroup
-		)
-		sem := make(chan struct{}, searchConcurrency)
-
-		for _, v := range vaults {
-			if v.URI == "" {
-				continue
-			}
-			wg.Add(1)
-			go func(v azure.Vault) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-
-				secrets, err := client.ListSecrets(ctx, v.URI)
-				mu.Lock()
-				defer mu.Unlock()
-				if err != nil {
-					unreadable++
-					return
-				}
-				for _, s := range secrets {
-					hits = append(hits, searchHit{vault: v, meta: s})
-				}
-			}(v)
+	cmds := make([]tea.Cmd, 0, len(m.vaults))
+	for _, v := range m.vaults {
+		if v.URI == "" {
+			continue
 		}
-		wg.Wait()
-
-		sort.Slice(hits, func(i, j int) bool {
-			if hits[i].meta.Name != hits[j].meta.Name {
-				return hits[i].meta.Name < hits[j].meta.Name
-			}
-			return hits[i].vault.Name < hits[j].vault.Name
-		})
-		return searchLoadedMsg{hits: hits, unreadable: unreadable}
+		cmds = append(cmds, m.searchOneVault(v))
 	}
+	return tea.Batch(cmds...)
+}
+
+// searchOneVault lists a single vault under its own timeout, so one
+// unreachable vault cannot consume the budget of the others.
+func (m Model) searchOneVault(v azure.Vault) tea.Cmd {
+	client, timeout := m.client, m.timeout
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		secrets, err := client.ListSecrets(ctx, v.URI)
+		return vaultSearchedMsg{vault: v, secrets: secrets, err: err}
+	}
+}
+
+// addSearchResult folds one vault's answer into the result list, keeping it
+// sorted so rows do not jump around as later vaults arrive.
+func (m *Model) addSearchResult(msg vaultSearchedMsg) {
+	m.searchPending--
+	if msg.err != nil {
+		m.searchUnreadable++
+		return
+	}
+	for _, s := range msg.secrets {
+		m.searchHits = append(m.searchHits, searchHit{vault: msg.vault, meta: s})
+	}
+	sort.Slice(m.searchHits, func(i, j int) bool {
+		if m.searchHits[i].meta.Name != m.searchHits[j].meta.Name {
+			return m.searchHits[i].meta.Name < m.searchHits[j].meta.Name
+		}
+		return m.searchHits[i].vault.Name < m.searchHits[j].vault.Name
+	})
+	m.setSearchItems()
+}
+
+// beginSearch clears the previous results and starts a new sweep.
+func (m *Model) beginSearch() tea.Cmd {
+	m.searchHits = nil
+	m.searchUnreadable = 0
+	m.searchPending = 0
+	for _, v := range m.vaults {
+		if v.URI != "" {
+			m.searchPending++
+		}
+	}
+	m.searchList.Reset()
+	m.searchList.SetItems(nil)
+	m.mode = modeSearch
+	m.layout()
+	return tea.Batch(m.searchAllVaults(), m.searchList.StartFiltering())
 }
 
 // setSearchItems fills the search list. The secret name is the filterable

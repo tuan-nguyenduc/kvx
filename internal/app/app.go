@@ -100,6 +100,8 @@ type Model struct {
 	// searchUnreadable counts vaults that refused a list call during the
 	// last search, shown in the pane title rather than a passing notice.
 	searchUnreadable int
+	// searchPending counts vaults that have not answered the current search.
+	searchPending int
 	// wantSecret is selected once its vault's secret list arrives.
 	wantSecret string
 
@@ -222,15 +224,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case searchLoadedMsg:
-		m.loading--
-		m.searchHits = msg.hits
-		m.searchUnreadable = msg.unreadable
-		m.setSearchItems()
-		m.mode = modeSearch
-		m.layout()
-		// F was pressed to look something up: start typing straight away.
-		return m, m.searchList.StartFiltering()
+	case vaultSearchedMsg:
+		if m.mode != modeSearch {
+			return m, nil // the search was closed before this vault answered
+		}
+		m.addSearchResult(msg)
+		return m, nil
 
 	case secretValueMsg:
 		m.loading--

@@ -77,7 +77,7 @@ func (m Model) View() tea.View {
 	var body string
 	switch {
 	case m.mode == modeSearch:
-		body = m.pane(m.searchTitle(), m.searchList.View(m.theme), true, m.width)
+		body = m.pane(m.searchTitle(), m.searchBody(), true, m.width)
 	case m.mode == modeValue:
 		body = m.wideValueBody()
 	case m.mode == modeDialog:
@@ -168,10 +168,23 @@ func (m Model) dialogBody() string {
 // which is a standing fact about your roles, not a passing notice.
 func (m Model) searchTitle() string {
 	title := fmt.Sprintf("All secrets in %s (%d)", m.sub.Name, m.searchList.Total())
+	if m.searchPending > 0 {
+		// Results are usable while slow vaults are still answering.
+		title += fmt.Sprintf(" %s %d vault(s) still answering", m.spinner.View(), m.searchPending)
+	}
 	if m.searchUnreadable > 0 {
-		title += fmt.Sprintf(" · %d vault(s) could not be listed", m.searchUnreadable)
+		title += fmt.Sprintf(" · %d could not be listed", m.searchUnreadable)
 	}
 	return title
+}
+
+// searchBody shows whatever has arrived so far; an empty list only means
+// "nothing yet" while vaults are still answering.
+func (m Model) searchBody() string {
+	if m.searchList.Total() == 0 && m.searchPending > 0 {
+		return m.spinner.View() + " searching…"
+	}
+	return m.searchList.View(m.theme)
 }
 
 // vaultsBody shows a spinner while the vault list is still loading.

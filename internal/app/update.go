@@ -173,9 +173,7 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if len(m.vaults) == 0 {
 			return m, nil
 		}
-		m.searchList.Reset()
-		m.loading++
-		return m, tea.Batch(m.searchAllVaults(), notice("Searching every vault in "+m.sub.Name+"…"))
+		return m, m.beginSearch()
 
 	case key.Matches(msg, m.keys.History):
 		if m.detail.Empty() {

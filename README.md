@@ -173,9 +173,14 @@ question. Press **`F`**: `kvx` lists every secret in every vault of the current
 subscription at once, with the filter already focused — type and the list
 narrows across all of them. `enter` opens the secret in its own vault.
 
+Results stream in per vault, so a vault that is slow or unreachable — a
+private endpoint not linked to this VNet, say — never holds up the ones that
+answered. You can filter and open results while the pane title still shows
+`N vault(s) still answering`. Each vault runs under its own `--timeout`.
+
 Only names and metadata are read; a search never fetches a value. Vaults your
-identity cannot list are skipped and counted in the pane title, so a missing
-role shows up as a number rather than an empty result.
+identity cannot list are counted in the pane title, so a missing role shows up
+as a number rather than an empty result.
 
 ## Required Azure roles
 
