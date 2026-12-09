@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/tuanduke/kvx/internal/version"
+	"github.com/tuan-nguyenduc/kvx/internal/version"
 )
 
 func main() {
