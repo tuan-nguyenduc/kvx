@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions"
@@ -15,9 +17,26 @@ import (
 // SDK is the real Client, backed by the Azure SDK and DefaultAzureCredential.
 type SDK struct {
 	cred azcore.TokenCredential
+	// transport, when set, replaces the default HTTP pipeline. Tests use it;
+	// in production it is nil and the SDK's own transport is used.
+	transport policy.Transporter
 
 	mu      sync.Mutex
 	secrets map[string]*azsecrets.Client // vault URI -> client
+}
+
+func (s *SDK) armOptions() *arm.ClientOptions {
+	if s.transport == nil {
+		return nil
+	}
+	return &arm.ClientOptions{ClientOptions: azcore.ClientOptions{Transport: s.transport}}
+}
+
+func (s *SDK) kvOptions() *azsecrets.ClientOptions {
+	if s.transport == nil {
+		return nil
+	}
+	return &azsecrets.ClientOptions{ClientOptions: azcore.ClientOptions{Transport: s.transport}}
 }
 
 var _ Client = (*SDK)(nil)
@@ -34,7 +53,7 @@ func NewSDK() (*SDK, error) {
 
 // ListSubscriptions implements Client.
 func (s *SDK) ListSubscriptions(ctx context.Context) ([]Subscription, error) {
-	c, err := armsubscriptions.NewClient(s.cred, nil)
+	c, err := armsubscriptions.NewClient(s.cred, s.armOptions())
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +76,7 @@ func (s *SDK) ListSubscriptions(ctx context.Context) ([]Subscription, error) {
 
 // ListVaults implements Client.
 func (s *SDK) ListVaults(ctx context.Context, subscriptionID string) ([]Vault, error) {
-	c, err := armkeyvault.NewVaultsClient(subscriptionID, s.cred, nil)
+	c, err := armkeyvault.NewVaultsClient(subscriptionID, s.cred, s.armOptions())
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +112,7 @@ func (s *SDK) secretClient(vaultURI string) (*azsecrets.Client, error) {
 	if c, ok := s.secrets[vaultURI]; ok {
 		return c, nil
 	}
-	c, err := azsecrets.NewClient(vaultURI, s.cred, nil)
+	c, err := azsecrets.NewClient(vaultURI, s.cred, s.kvOptions())
 	if err != nil {
 		return nil, err
 	}

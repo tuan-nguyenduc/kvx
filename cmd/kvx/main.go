@@ -3,10 +3,15 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/tuan-nguyenduc/kvx/internal/app"
+	"github.com/tuan-nguyenduc/kvx/internal/azure"
 	"github.com/tuan-nguyenduc/kvx/internal/version"
 )
 
@@ -17,21 +22,86 @@ func main() {
 	}
 }
 
+type flags struct {
+	vault        string
+	subscription string
+	allowWrite   bool
+	demo         bool
+	debug        bool
+	logFile      string
+	timeout      time.Duration
+}
+
 func newRootCmd() *cobra.Command {
+	var f flags
+
 	root := &cobra.Command{
-		Use:          "kvx",
-		Short:        "Browse Azure Key Vault secrets from a terminal",
+		Use:   "kvx",
+		Short: "Browse Azure Key Vault secrets from a terminal",
+		Long: "kvx is a keyboard-driven terminal UI for Azure Key Vault secrets,\n" +
+			"built for vaults behind private endpoints where the portal can't\n" +
+			"reach the data plane.",
 		SilenceUsage: true,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
+		RunE: func(_ *cobra.Command, _ []string) error {
+			return run(f)
 		},
 	}
+
+	pf := root.PersistentFlags()
+	pf.StringVar(&f.vault, "vault", "", "vault name to preselect")
+	pf.StringVar(&f.subscription, "subscription", "", "subscription ID or name")
+	pf.BoolVar(&f.allowWrite, "allow-write", false, "enable write actions (off by default)")
+	pf.BoolVar(&f.demo, "demo", false, "run against in-memory fake data")
+	pf.BoolVar(&f.debug, "debug", false, "write a redacted debug log (values are never logged)")
+	pf.StringVar(&f.logFile, "log-file", "", "write the debug log to this file instead of stderr")
+	pf.DurationVar(&f.timeout, "timeout", 15*time.Second, "timeout for each Azure call")
+
 	root.AddCommand(&cobra.Command{
 		Use:   "version",
 		Short: "Print the kvx version",
-		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintln(cmd.OutOrStdout(), version.String())
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), version.String())
+			return err
 		},
 	})
 	return root
+}
+
+// newClient returns the fake in demo mode and the real SDK otherwise.
+func newClient(f flags) (azure.Client, error) {
+	if f.demo {
+		return azure.NewFake(), nil
+	}
+	return azure.NewSDK()
+}
+
+func run(f flags) error {
+	client, err := newClient(f)
+	if err != nil {
+		return err
+	}
+	var logw io.Writer
+	if f.debug {
+		logw = os.Stderr
+		if f.logFile != "" {
+			fh, err := os.OpenFile(f.logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = fh.Close() }()
+			logw = fh
+		}
+	}
+
+	m := app.New(app.Options{
+		Client:       client,
+		Log:          logw,
+		Timeout:      f.timeout,
+		AllowWrite:   f.allowWrite,
+		Subscription: f.subscription,
+		Vault:        f.vault,
+		Demo:         f.demo,
+	})
+	_, err = tea.NewProgram(m).Run()
+	return err
 }

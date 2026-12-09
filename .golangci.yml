@@ -7,6 +7,13 @@ linters:
     - gosec
     - revive
     - misspell
+  exclusions:
+    rules:
+      # Fabricated Key Vault JSON in tests is not a credential.
+      - path: _test\.go
+        linters: [gosec]
+        text: "G101"
+
 formatters:
   enable:
     - gofumpt
