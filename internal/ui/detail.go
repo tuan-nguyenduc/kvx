@@ -93,9 +93,7 @@ func (d Detail) View(t Theme, spinner string) string {
 	case !d.hasValue:
 		rows = append(rows, [2]string{"value", t.Dim.Render("press v to load and reveal")})
 	case d.revealed:
-		// Rendered full width below, not in the label column: an indented
-		// wrap would put spaces inside a value someone selects by hand.
-		rows = append(rows, [2]string{"value", t.Dim.Render("shown below")})
+		rows = append(rows, [2]string{"value", d.value})
 	default:
 		rows = append(rows, [2]string{"value", Mask(d.value)})
 	}
@@ -127,21 +125,6 @@ func (d Detail) View(t Theme, spinner string) string {
 			value = lipgloss.NewStyle().Width(w).Render(value)
 		}
 		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, label+" ", value))
-		b.WriteByte('\n')
-	}
-
-	// The revealed value gets the full pane width with no indent, so a
-	// mouse drag selects exactly the value — the fallback when a terminal
-	// ignores OSC 52 (browser-based Azure Bastion, for one).
-	if d.revealed {
-		b.WriteByte('\n')
-		b.WriteString(t.Label.Render("value") + t.Dim.Render(" — select to copy if c does nothing"))
-		b.WriteByte('\n')
-		value := d.value
-		if d.width > 0 {
-			value = lipgloss.NewStyle().Width(d.width).Render(value)
-		}
-		b.WriteString(value)
 		b.WriteByte('\n')
 	}
 	return strings.TrimRight(b.String(), "\n")

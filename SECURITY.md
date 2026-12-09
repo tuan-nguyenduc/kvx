@@ -55,9 +55,8 @@ means the value passes through the terminal, and some terminals keep clipboard
 history.
 
 OSC 52 is fire-and-forget: the terminal sends no reply, so `kvx` cannot know
-whether a copy landed. It therefore says "sent to the terminal clipboard",
-never "copied". Browser-based Azure Bastion ignores the sequence entirely; see
-the README for the fallback.
+whether a copy landed. It says "sent", never "copied". Some terminals ignore
+the sequence entirely — see "Copying values" in the README.
 
 `clipboard_clear_after` (default 30s) sends an empty OSC 52 payload afterwards.
 **Not every terminal honours clearing**, so treat a copied secret as present in

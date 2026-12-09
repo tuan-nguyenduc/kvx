@@ -200,9 +200,8 @@ See [SECURITY.md](SECURITY.md). In short:
   fails if any known value reaches the log.
 - Read-only by default. `--allow-write` enables writes, and every write shows a
   confirmation naming the vault and secret. A bare `enter` never confirms one.
-- Copying uses OSC 52, so it works over SSH with no X server — though some
-  terminals, including browser-based Azure Bastion, ignore it. See
-  [Through Azure Bastion](#through-azure-bastion).
+- Copying uses OSC 52; some terminals ignore it. See
+  [Copying values](#copying-values).
 
 ## Flags
 

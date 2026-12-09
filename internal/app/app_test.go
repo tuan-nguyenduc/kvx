@@ -167,7 +167,7 @@ func TestCopyUsesClipboardAndNeverPrintsValue(t *testing.T) {
 	}
 	// The confirmation must name the secret, not its value.
 	d.exec(cmd)
-	d.assertContains("Sent db-connection-string to the terminal clipboard")
+	d.assertContains("Sent db-connection-string to the clipboard")
 	// The notice must not claim success OSC 52 cannot confirm.
 	d.assertNotContains("Copied db-connection-string to the clipboard")
 	d.assertNotContains(knownFakeValues...)

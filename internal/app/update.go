@@ -221,13 +221,12 @@ func (m Model) copyValue() (tea.Model, tea.Cmd) {
 	}
 	// OSC 52 is fire-and-forget: the terminal may silently ignore it (browser
 	// based Azure Bastion does). Never claim a copy that cannot be confirmed.
-	msg := "Sent " + m.detail.Meta().Name + " to the terminal clipboard."
+	msg := "Sent " + m.detail.Meta().Name + " to the clipboard — press V if nothing pasted."
 	cmds := []tea.Cmd{tea.SetClipboard(v)}
 	if m.clearAfter > 0 {
 		msg += fmt.Sprintf(" Clearing in %s.", m.clearAfter)
 		cmds = append(cmds, tea.Tick(m.clearAfter, func(time.Time) tea.Msg { return clearClipboardMsg{} }))
 	}
-	msg += " Nothing pasted? Press v and select the value."
 	cmds = append(cmds, notice(msg))
 	return m, tea.Batch(cmds...)
 }
