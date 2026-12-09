@@ -48,6 +48,7 @@ func (m *Model) layout() {
 
 	m.dialog.SetWidth(min(max(m.width-20, 32), 70))
 	m.versionList.SetSize(m.detailW-borderW-padW, inner)
+	m.searchList.SetSize(m.width-borderW-padW, inner)
 	m.subList.SetSize(m.width-borderW-padW, inner)
 	m.vaultList.SetSize(m.vaultW-borderW-padW, inner)
 	m.secretList.SetSize(m.secretW-borderW-padW, inner)
@@ -75,6 +76,8 @@ func (m Model) View() tea.View {
 
 	var body string
 	switch {
+	case m.mode == modeSearch:
+		body = m.pane(m.searchTitle(), m.searchList.View(m.theme), true, m.width)
 	case m.mode == modeValue:
 		body = m.wideValueBody()
 	case m.mode == modeDialog:
@@ -159,6 +162,16 @@ func (m Model) wideValueBody() string {
 func (m Model) dialogBody() string {
 	box := m.dialog.View(m.theme)
 	return lipgloss.Place(m.width, m.paneHeight(), lipgloss.Center, lipgloss.Center, box)
+}
+
+// searchTitle names the scope of a search and flags vaults that refused,
+// which is a standing fact about your roles, not a passing notice.
+func (m Model) searchTitle() string {
+	title := fmt.Sprintf("All secrets in %s (%d)", m.sub.Name, m.searchList.Total())
+	if m.searchUnreadable > 0 {
+		title += fmt.Sprintf(" · %d vault(s) could not be listed", m.searchUnreadable)
+	}
+	return title
 }
 
 // vaultsBody shows a spinner while the vault list is still loading.
@@ -260,6 +273,9 @@ func (m Model) helpLine() string {
 	}
 	if m.mode == modeHistory {
 		return m.theme.Subtle.Render("↑↓ move  enter view version  H/esc back  q quit")
+	}
+	if m.mode == modeSearch {
+		return m.theme.Subtle.Render("type to filter  ↑↓ move  enter open secret  esc back")
 	}
 	if m.mode == modeDialog || m.mode == modeValue {
 		return ""

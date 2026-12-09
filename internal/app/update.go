@@ -34,6 +34,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleHistoryKey(msg)
 	}
 
+	if m.mode == modeSearch {
+		return m.handleSearchKey(msg)
+	}
+
 	if m.mode == modeValue {
 		// Any key leaves, and the value is re-masked on the way out so it is
 		// not left on screen behind the panes.
@@ -165,12 +169,47 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Toggle):
 		return m.startWrite(writeToggle)
 
+	case key.Matches(msg, m.keys.Search):
+		if len(m.vaults) == 0 {
+			return m, nil
+		}
+		m.searchList.Reset()
+		m.loading++
+		return m, tea.Batch(m.searchAllVaults(), notice("Searching every vault in "+m.sub.Name+"…"))
+
 	case key.Matches(msg, m.keys.History):
 		if m.detail.Empty() {
 			return m, notice("Pick a secret first.")
 		}
 		m.loading++
 		return m, m.loadVersions(m.vault.URI, m.detail.Meta().Name)
+	}
+	return m, nil
+}
+
+// handleSearchKey drives the cross-vault result list.
+func (m Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// esc leaves the search unless it is only clearing the filter.
+	if msg.String() == "esc" && !m.searchList.Filtering() && m.searchList.FilterValue() == "" {
+		m.mode = modeBrowse
+		m.layout()
+		return m, nil
+	}
+
+	var cmd tea.Cmd
+	var consumed bool
+	m.searchList, cmd, consumed = m.searchList.Update(msg)
+	if consumed {
+		return m, cmd
+	}
+
+	switch {
+	case key.Matches(msg, m.keys.Enter):
+		return m, m.openSearchHit()
+	case key.Matches(msg, m.keys.Search):
+		m.mode = modeBrowse
+		m.layout()
+		return m, nil
 	}
 	return m, nil
 }

@@ -15,6 +15,7 @@ type KeyMap struct {
 	Copy     key.Binding
 	CopyName key.Binding
 	History  key.Binding
+	Search   key.Binding
 	New      key.Binding
 	Edit     key.Binding
 	Toggle   key.Binding
@@ -37,6 +38,7 @@ func DefaultKeyMap() KeyMap {
 		Copy:     key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "copy value")),
 		CopyName: key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy name")),
 		History:  key.NewBinding(key.WithKeys("H"), key.WithHelp("H", "history")),
+		Search:   key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "find in all vaults")),
 		New:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new secret")),
 		Edit:     key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit value")),
 		Toggle:   key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "toggle enabled")),
@@ -49,7 +51,7 @@ func DefaultKeyMap() KeyMap {
 
 // ShortHelp implements help.KeyMap.
 func (k KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.NextPane, k.Reveal, k.Copy, k.Refresh, k.Help, k.Quit}
+	return []key.Binding{k.NextPane, k.Reveal, k.Copy, k.Search, k.Help, k.Quit}
 }
 
 // FullHelp implements help.KeyMap.
@@ -57,6 +59,7 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.NextPane, k.PrevPane, k.Left, k.Right, k.Enter},
 		{k.Reveal, k.WideView, k.Copy, k.CopyName, k.History},
+		{k.Search},
 		{k.New, k.Edit, k.Toggle},
 		{k.Switch, k.Refresh, k.Help, k.Quit},
 	}

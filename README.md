@@ -68,6 +68,7 @@ It exits non-zero if any check fails, so it works in scripts too.
 | `V` | show the value full width on one line, to select and copy by hand |
 | `c` | copy the value to the clipboard |
 | `y` | copy the secret name |
+| `F` | find a secret across **every vault** in the subscription |
 | `H` | version history; `enter` views an older version |
 | `n` | new secret (needs `--allow-write`) |
 | `e` | set a new value (needs `--allow-write`) |
@@ -164,6 +165,17 @@ kvx doctor <vault-name>
 It answers the question a bare `403` doesn't: are you actually inside the VNet,
 does `privatelink.vaultcore.azure.net` resolve from this host, and do you hold
 the data-plane role.
+
+## Finding a secret across vaults
+
+With a dozen vaults, "which vault holds the langfuse key?" is the common
+question. Press **`F`**: `kvx` lists every secret in every vault of the current
+subscription at once, with the filter already focused — type and the list
+narrows across all of them. `enter` opens the secret in its own vault.
+
+Only names and metadata are read; a search never fetches a value. Vaults your
+identity cannot list are skipped and counted in the pane title, so a missing
+role shows up as a number rather than an empty result.
 
 ## Required Azure roles
 

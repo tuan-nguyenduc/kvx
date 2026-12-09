@@ -52,6 +52,8 @@ const (
 	// modeValue shows one value across the full terminal width, so it can be
 	// selected with the mouse without a wrap or an indent landing inside it.
 	modeValue
+	// modeSearch lists secrets from every vault in the subscription at once.
+	modeSearch
 )
 
 type pane int
@@ -89,10 +91,17 @@ type Model struct {
 	vaultList   ui.List
 	secretList  ui.List
 	versionList ui.List
+	searchList  ui.List
 	detail      ui.Detail
 	dialog      ui.Dialog
 	flow        *writeFlow
 	versions    []azure.SecretMeta
+	searchHits  []searchHit
+	// searchUnreadable counts vaults that refused a list call during the
+	// last search, shown in the pane title rather than a passing notice.
+	searchUnreadable int
+	// wantSecret is selected once its vault's secret list arrives.
+	wantSecret string
 
 	theme   ui.Theme
 	keys    KeyMap
@@ -141,6 +150,7 @@ func New(o Options) Model {
 		vaultList:        ui.NewList("Vaults", true),
 		secretList:       ui.NewList("Secrets", true),
 		versionList:      ui.NewList("Versions", false),
+		searchList:       ui.NewList("All secrets", true),
 		theme:            ui.NewTheme(true),
 		keys:             DefaultKeyMap(),
 		help:             help.New(),
@@ -204,7 +214,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.secrets = msg.secrets
 		m.setSecretItems()
+		if m.wantSecret != "" {
+			// Arrived here from a search result: land on that secret.
+			m.secretList.SelectName(m.wantSecret)
+			m.wantSecret = ""
+			m.showSelectedSecret()
+		}
 		return m, nil
+
+	case searchLoadedMsg:
+		m.loading--
+		m.searchHits = msg.hits
+		m.searchUnreadable = msg.unreadable
+		m.setSearchItems()
+		m.mode = modeSearch
+		m.layout()
+		// F was pressed to look something up: start typing straight away.
+		return m, m.searchList.StartFiltering()
 
 	case secretValueMsg:
 		m.loading--

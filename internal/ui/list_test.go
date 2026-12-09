@@ -206,3 +206,22 @@ func TestListDropsNoteRatherThanTruncatingIt(t *testing.T) {
 		t.Fatalf("a partial note should not be rendered:\n%s", view)
 	}
 }
+
+func TestSlashIsIgnoredWhenTheFilterIsAlreadyOpenAndEmpty(t *testing.T) {
+	l := testList()
+	l.StartFiltering()
+
+	l = send(l, "/")
+	if l.FilterValue() != "" {
+		t.Fatalf("a reflex / should not be typed into an open empty filter, got %q", l.FilterValue())
+	}
+	if l.Len() != len(secrets) {
+		t.Fatalf("nothing should have been filtered out, got %d", l.Len())
+	}
+
+	// Once there is text, / is an ordinary character again.
+	l = send(l, "d", "/")
+	if l.FilterValue() != "d/" {
+		t.Fatalf("filter = %q", l.FilterValue())
+	}
+}

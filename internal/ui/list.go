@@ -109,6 +109,18 @@ func (l *List) Selected() (ListItem, bool) {
 	return ListItem{}, false
 }
 
+// SelectedIndex is the index of the highlighted item in the unfiltered
+// slice passed to SetItems, or -1 when nothing is selected.
+func (l *List) SelectedIndex() int {
+	if l.cursor < 0 || l.cursor >= len(l.matches) {
+		return -1
+	}
+	if idx := l.matches[l.cursor].Index; idx >= 0 && idx < len(l.items) {
+		return idx
+	}
+	return -1
+}
+
 // SelectName moves the cursor to the named item if it is visible.
 func (l *List) SelectName(name string) bool {
 	for i, m := range l.matches {
@@ -119,6 +131,16 @@ func (l *List) SelectName(name string) bool {
 		}
 	}
 	return false
+}
+
+// StartFiltering focuses the filter input, for a list that is opened in
+// order to search it.
+func (l *List) StartFiltering() tea.Cmd {
+	if !l.Filterable {
+		return nil
+	}
+	l.filtering = true
+	return l.filter.Focus()
 }
 
 // Reset clears the filter and selection.
@@ -186,6 +208,11 @@ func (l List) Update(msg tea.Msg) (List, tea.Cmd, bool) {
 
 	if l.filtering {
 		switch {
+		case key.Matches(keyMsg, listKeys.Filter) && l.filter.Value() == "":
+			// Habit from the other panes: / opens a filter that is already
+			// open. Swallow it rather than searching for a literal slash,
+			// which no Key Vault name can contain.
+			return l, nil, true
 		case key.Matches(keyMsg, listKeys.Clear):
 			l.filter.SetValue("")
 			l.filtering = false
