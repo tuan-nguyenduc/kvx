@@ -185,3 +185,24 @@ func TestListSelectName(t *testing.T) {
 		t.Fatal("unknown names return false")
 	}
 }
+
+func TestListDropsNoteRatherThanTruncatingIt(t *testing.T) {
+	l := NewList("Vaults", false)
+	l.SetItems([]ListItem{{Name: "kv-data-dev", Note: "private"}})
+
+	// Wide enough for both.
+	l.SetSize(30, 4)
+	if !strings.Contains(l.View(NewTheme(true)), "private") {
+		t.Fatal("the note should show when it fits")
+	}
+
+	// Only wide enough for the name: the note goes, not half of it.
+	l.SetSize(15, 4)
+	view := l.View(NewTheme(true))
+	if !strings.Contains(view, "kv-data-dev") {
+		t.Fatalf("the name must survive:\n%s", view)
+	}
+	if strings.Contains(view, "priv") {
+		t.Fatalf("a partial note should not be rendered:\n%s", view)
+	}
+}

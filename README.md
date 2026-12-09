@@ -9,16 +9,27 @@ come from your browser, which sits outside the VNet. The usual fallback is a
 jump host and long `az keyvault secret ...` commands. `kvx` replaces those with
 one keyboard-driven binary.
 
-```
-kvx v0.1.0                                           sub: contoso-dev
-╭─ Vaults (2) ─────╮╭─ Secrets (7) ───────────────╮╭─ Detail ──────────────╮
-│ › kv-app-dev     ││   api-gateway-token  11d    ││ name     db-conn…     │
-│   kv-data-dev    ││ › db-connection-string      ││ value    ••••••••     │
-│                  ││   legacy-smtp-pw  expired   ││ version  00000014     │
-╰──────────────────╯╰─────────────────────────────╯╰───────────────────────╯
-```
+![kvx in action](assets/demo.gif)
+
+*Everything in the demo is fake data from `internal/azure/fake.go`.*
 
 ## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tuan-nguyenduc/kvx/main/install.sh | sh
+```
+
+The script picks the right archive for your platform, **verifies its SHA-256
+against the release checksums** and refuses to install on a mismatch. Set
+`KVX_VERSION` to pin a version and `KVX_BIN_DIR` to choose where it lands.
+
+Prefer to do it yourself? Download an archive from the
+[releases page](https://github.com/tuan-nguyenduc/kvx/releases), check it
+against `checksums.txt`, and copy the `kvx` binary onto your `PATH`. Binaries
+are static (`CGO_ENABLED=0`) for linux, darwin and windows on amd64 and arm64,
+so a jump host needs nothing installed.
+
+From source:
 
 ```sh
 make build && ./bin/kvx version
@@ -117,12 +128,31 @@ See [SECURITY.md](SECURITY.md). In short:
 --timeout <duration>     per-call timeout (default 15s)
 ```
 
+## Shell completions
+
+`kvx` ships completions for bash, zsh, fish and PowerShell:
+
+```sh
+kvx completion bash > /etc/bash_completion.d/kvx         # bash
+kvx completion zsh  > "${fpath[1]}/_kvx"                 # zsh
+kvx completion fish > ~/.config/fish/completions/kvx.fish # fish
+```
+
+Run `kvx completion --help` for the per-shell details.
+
 ## Development
 
 ```sh
 make build    # build ./bin/kvx
 make test     # go test -race ./...
 make lint     # golangci-lint
+make demo     # re-record assets/demo.gif (needs vhs, ttyd, ffmpeg)
+```
+
+To check the release build without publishing anything:
+
+```sh
+goreleaser release --snapshot --clean
 ```
 
 No test touches real Azure: `internal/azure/fake.go` backs both the tests and

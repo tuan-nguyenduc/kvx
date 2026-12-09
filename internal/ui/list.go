@@ -315,11 +315,12 @@ func (l List) renderRow(t Theme, idx int, selected bool) string {
 		name = style.Render(item.Name)
 	}
 
-	note := ""
-	if item.Note != "" {
-		note = " " + t.Dim.Render(item.Note)
+	// The note is the first thing to go when space is tight: a half-written
+	// note reads worse than none at all.
+	line := cursor + name
+	if item.Note != "" && lipgloss.Width(line)+1+len([]rune(item.Note)) <= l.width {
+		line += " " + t.Dim.Render(item.Note)
 	}
-	line := cursor + name + note
 	return truncate(line, l.width)
 }
 

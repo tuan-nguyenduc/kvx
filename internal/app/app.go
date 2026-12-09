@@ -328,9 +328,11 @@ func (m *Model) setVaultItems() {
 
 	items := make([]ui.ListItem, len(ordered))
 	for i, v := range ordered {
-		note := v.Location
+		// Only the network stance earns space here: the vault pane is narrow
+		// and "private" is what matters when the portal can't reach a vault.
+		note := ""
 		if strings.EqualFold(v.PublicNetworkAccess, "Disabled") {
-			note = "private · " + v.Location
+			note = "private"
 		}
 		name := v.Name
 		if m.isFavorite(v.Name) {

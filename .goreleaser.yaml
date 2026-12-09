@@ -1,0 +1,68 @@
+version: 2
+
+project_name: kvx
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: kvx
+    main: ./cmd/kvx
+    binary: kvx
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/tuan-nguyenduc/kvx/internal/version.Version={{.Version}}
+      - -X github.com/tuan-nguyenduc/kvx/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/tuan-nguyenduc/kvx/internal/version.Date={{.Date}}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: kvx
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - SECURITY.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  use: github
+  sort: asc
+  groups:
+    - title: Features
+      regexp: '^feat'
+      order: 0
+    - title: Fixes
+      regexp: '^fix'
+      order: 1
+    - title: Other
+      order: 2
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^chore:'
+
+release:
+  footer: |
+    ## Install
+
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/tuan-nguyenduc/kvx/main/install.sh | sh
+    ```
+
+    Or download the archive for your platform above and verify it against
+    `checksums.txt`.
