@@ -49,6 +49,9 @@ const (
 	modeBrowse mode = iota
 	modeHistory
 	modeDialog
+	// modeValue shows one value across the full terminal width, so it can be
+	// selected with the mouse without a wrap or an indent landing inside it.
+	modeValue
 )
 
 type pane int
@@ -184,6 +187,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading--
 		m.vaults = msg.vaults
 		m.setVaultItems()
+		m.layout() // the vault pane is sized from the names it now holds
 		if m.wantVault != "" && m.vaultList.SelectName(m.wantVault) {
 			m.wantVault = ""
 			return m, m.openSelectedVault()

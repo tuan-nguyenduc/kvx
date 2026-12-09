@@ -34,6 +34,15 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleHistoryKey(msg)
 	}
 
+	if m.mode == modeValue {
+		// Any key leaves, and the value is re-masked on the way out so it is
+		// not left on screen behind the panes.
+		m.mode = modeBrowse
+		m.detail.Mask()
+		m.layout()
+		return m, nil
+	}
+
 	if m.showHelp && !filtering {
 		m.showHelp = false
 		if msg.String() == "?" || msg.String() == "esc" {
@@ -118,12 +127,24 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.detail.ToggleReveal()
 		return m, nil
 
+	case key.Matches(msg, m.keys.WideView):
+		if m.detail.Empty() {
+			return m, nil
+		}
+		if !m.detail.HasValue() {
+			// Fetch first; the user presses V again to see it.
+			return m, tea.Batch(m.fetchValue(), notice("Fetching value — press V again."))
+		}
+		m.mode = modeValue
+		m.layout()
+		return m, nil
+
 	case key.Matches(msg, m.keys.Copy):
 		return m.copyValue()
 
 	case key.Matches(msg, m.keys.CopyName):
 		if it, ok := m.secretList.Selected(); ok {
-			return m, tea.Batch(tea.SetClipboard(it.Name), notice("Copied name "+it.Name))
+			return m, tea.Batch(tea.SetClipboard(it.Name), notice("Sent name "+it.Name+" to the terminal clipboard."))
 		}
 		return m, nil
 
@@ -198,12 +219,15 @@ func (m Model) copyValue() (tea.Model, tea.Cmd) {
 		// Fetch, then the user presses c again: copying must be deliberate.
 		return m, tea.Batch(m.fetchValue(), notice("Fetching value — press c again to copy."))
 	}
-	msg := "Copied " + m.detail.Meta().Name + " to the clipboard."
+	// OSC 52 is fire-and-forget: the terminal may silently ignore it (browser
+	// based Azure Bastion does). Never claim a copy that cannot be confirmed.
+	msg := "Sent " + m.detail.Meta().Name + " to the terminal clipboard."
 	cmds := []tea.Cmd{tea.SetClipboard(v)}
 	if m.clearAfter > 0 {
 		msg += fmt.Sprintf(" Clearing in %s.", m.clearAfter)
 		cmds = append(cmds, tea.Tick(m.clearAfter, func(time.Time) tea.Msg { return clearClipboardMsg{} }))
 	}
+	msg += " Nothing pasted? Press v and select the value."
 	cmds = append(cmds, notice(msg))
 	return m, tea.Batch(cmds...)
 }

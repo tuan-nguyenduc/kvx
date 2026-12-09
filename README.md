@@ -65,6 +65,7 @@ It exits non-zero if any check fails, so it works in scripts too.
 | `enter` | open selection |
 | `/` | fuzzy filter the current list; `esc` clears |
 | `v` | load and reveal the value (`v` again re-masks) |
+| `V` | show the value full width on one line, to select and copy by hand |
 | `c` | copy the value to the clipboard |
 | `y` | copy the secret name |
 | `H` | version history; `enter` views an older version |
@@ -78,6 +79,91 @@ It exits non-zero if any check fails, so it works in scripts too.
 
 Below 100 columns the three panes collapse to one at a time. `NO_COLOR` is
 respected, and the theme adapts to light and dark terminals.
+
+## Through Azure Bastion
+
+This is what `kvx` is for, so it's worth being precise about.
+
+### Getting it onto the jump host
+
+If the host has outbound internet, the install one-liner above works as-is. It
+installs to `/usr/local/bin` when that's writable, otherwise `~/.local/bin` —
+and on Ubuntu `~/.local/bin` only joins your `PATH` at login, so either start a
+new session or:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+For a host with no internet egress, copy the binary in over a Bastion tunnel
+(needs Bastion **Standard** or **Premium** with native client support):
+
+```sh
+# on your own machine
+az network bastion tunnel --name <bastion> --resource-group <rg> \
+  --target-resource-id <vm-resource-id> --resource-port 22 --port 2222 &
+scp -P 2222 kvx <user>@127.0.0.1:~/
+```
+
+With a **Basic** SKU Bastion there's no tunnel and no SCP: stage the binary in
+a storage account the VNet can already reach.
+
+### Signing in
+
+`az login --use-device-code` works on a headless host. Better, if the VM has a
+**managed identity**, `DefaultAzureCredential` picks it up with no login at
+all — no user session to expire on a shared jump host.
+
+### Copying values
+
+There are two separate clipboard paths, and knowing which one you are on saves
+a lot of confusion.
+
+**Selection copy — always works.** `kvx` never enables mouse tracking, so
+selecting text with the mouse and copying it with your usual shortcut
+(⌘+C, Ctrl+Shift+C, or the Bastion clipboard panel) behaves exactly as it does
+for any other terminal output. **This is the flow to use in a browser-based
+Bastion session:**
+
+1. select the secret
+2. press **`V`** — the value is shown across the full terminal width,
+   unindented and usually on one line
+3. drag over it and copy
+
+`V` exists precisely for this: in the normal detail pane a long connection
+string wraps inside a narrow column, so a mouse selection picks up the line
+break and the indentation along with it. The full-width view gives you the
+value and nothing else. Any key returns, and the value is re-masked on the way
+out.
+
+**The `c` key — depends on your terminal.** It uses the OSC 52 escape
+sequence, which asks *the terminal* to set the clipboard with no selection
+involved. The terminal never replies, so `kvx` cannot tell whether it landed:
+it says "sent", never "copied".
+
+| How you reach the host | Does `c` work? |
+|---|---|
+| Native client (`az network bastion ssh`, or SSH through a tunnel) | Yes, from a terminal that supports OSC 52 — iTerm2, WezTerm, Kitty, Alacritty do; macOS Terminal.app does not |
+| Browser-based Bastion (the portal session) | No. Its HTML5 terminal does not implement OSC 52 — use `V` and selection copy instead |
+
+If you want `c` to work, connect with the native client rather than the portal
+(needs Bastion Standard or Premium):
+
+```sh
+az network bastion ssh --name <bastion> --resource-group <rg> \
+  --target-resource-id <vm-resource-id> \
+  --auth-type ssh-key --username azureuser --ssh-key ~/.ssh/id_rsa
+```
+
+### Start with doctor
+
+```sh
+kvx doctor <vault-name>
+```
+
+It answers the question a bare `403` doesn't: are you actually inside the VNet,
+does `privatelink.vaultcore.azure.net` resolve from this host, and do you hold
+the data-plane role.
 
 ## Required Azure roles
 
@@ -114,7 +200,9 @@ See [SECURITY.md](SECURITY.md). In short:
   fails if any known value reaches the log.
 - Read-only by default. `--allow-write` enables writes, and every write shows a
   confirmation naming the vault and secret. A bare `enter` never confirms one.
-- Copying uses OSC 52, so it works over SSH and Azure Bastion with no X server.
+- Copying uses OSC 52, so it works over SSH with no X server — though some
+  terminals, including browser-based Azure Bastion, ignore it. See
+  [Through Azure Bastion](#through-azure-bastion).
 
 ## Flags
 

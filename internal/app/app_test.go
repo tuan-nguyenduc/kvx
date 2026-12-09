@@ -167,7 +167,9 @@ func TestCopyUsesClipboardAndNeverPrintsValue(t *testing.T) {
 	}
 	// The confirmation must name the secret, not its value.
 	d.exec(cmd)
-	d.assertContains("Copied db-connection-string")
+	d.assertContains("Sent db-connection-string to the terminal clipboard")
+	// The notice must not claim success OSC 52 cannot confirm.
+	d.assertNotContains("Copied db-connection-string to the clipboard")
 	d.assertNotContains(knownFakeValues...)
 }
 
@@ -316,7 +318,7 @@ func TestClipboardClearCanBeDisabled(t *testing.T) {
 	d.m.showSelectedSecret()
 	d.key("v")
 	d.key("c")
-	d.assertContains("Copied")
+	d.assertContains("Sent")
 	d.assertNotContains("Clearing in")
 }
 
@@ -348,4 +350,45 @@ func TestRefreshReloadsTheCurrentPane(t *testing.T) {
 		t.Fatal("refresh must drop the held value")
 	}
 	d.assertContains("db-connection-string")
+}
+
+func TestVaultPaneWidensForLongVaultNames(t *testing.T) {
+	long := longNameClient{Fake: azure.NewFake()}
+	d := newDriver(t, Options{Client: long, Subscription: "contoso-dev"})
+	d.send(tea.WindowSizeMsg{Width: 200, Height: 30})
+
+	// Every name must appear in full, with no ellipsis.
+	for _, name := range longVaultNames {
+		if !strings.Contains(d.view(), name) {
+			t.Fatalf("vault name %q is truncated:\n%s", name, d.view())
+		}
+	}
+}
+
+func TestVaultPaneStaysBoundedOnNarrowTerminals(t *testing.T) {
+	d := newDriver(t, Options{Client: longNameClient{Fake: azure.NewFake()}, Subscription: "contoso-dev"})
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	if d.m.vaultW > 120/4 {
+		t.Fatalf("the vault pane must not eat the screen: %d of 120", d.m.vaultW)
+	}
+	// The other panes must still have room.
+	if d.m.secretW < 20 || d.m.detailW < 20 {
+		t.Fatalf("panes = %d/%d/%d", d.m.vaultW, d.m.secretW, d.m.detailW)
+	}
+}
+
+var longVaultNames = []string{"kvaiplatformdevgovaen001", "kv-recruit-cert-dev-gov"}
+
+// longNameClient returns vaults with realistic, long names.
+type longNameClient struct{ *azure.Fake }
+
+func (longNameClient) ListVaults(context.Context, string) ([]azure.Vault, error) {
+	out := make([]azure.Vault, 0, len(longVaultNames))
+	for _, n := range longVaultNames {
+		out = append(out, azure.Vault{
+			Name: n, URI: "https://" + n + ".vault.azure.net/",
+			Location: "uaenorth", PublicNetworkAccess: "Disabled",
+		})
+	}
+	return out, nil
 }

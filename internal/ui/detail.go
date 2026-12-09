@@ -64,6 +64,9 @@ func (d *Detail) HasValue() bool { return d.hasValue }
 // Revealed reports whether the value is currently shown in clear text.
 func (d *Detail) Revealed() bool { return d.revealed }
 
+// Mask hides the value again, keeping it loaded.
+func (d *Detail) Mask() { d.revealed = false }
+
 // ToggleReveal shows or hides the value. It reports the new state.
 func (d *Detail) ToggleReveal() bool {
 	if !d.hasValue {
@@ -90,7 +93,9 @@ func (d Detail) View(t Theme, spinner string) string {
 	case !d.hasValue:
 		rows = append(rows, [2]string{"value", t.Dim.Render("press v to load and reveal")})
 	case d.revealed:
-		rows = append(rows, [2]string{"value", d.value})
+		// Rendered full width below, not in the label column: an indented
+		// wrap would put spaces inside a value someone selects by hand.
+		rows = append(rows, [2]string{"value", t.Dim.Render("shown below")})
 	default:
 		rows = append(rows, [2]string{"value", Mask(d.value)})
 	}
@@ -122,6 +127,21 @@ func (d Detail) View(t Theme, spinner string) string {
 			value = lipgloss.NewStyle().Width(w).Render(value)
 		}
 		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, label+" ", value))
+		b.WriteByte('\n')
+	}
+
+	// The revealed value gets the full pane width with no indent, so a
+	// mouse drag selects exactly the value — the fallback when a terminal
+	// ignores OSC 52 (browser-based Azure Bastion, for one).
+	if d.revealed {
+		b.WriteByte('\n')
+		b.WriteString(t.Label.Render("value") + t.Dim.Render(" — select to copy if c does nothing"))
+		b.WriteByte('\n')
+		value := d.value
+		if d.width > 0 {
+			value = lipgloss.NewStyle().Width(d.width).Render(value)
+		}
+		b.WriteString(value)
 		b.WriteByte('\n')
 	}
 	return strings.TrimRight(b.String(), "\n")

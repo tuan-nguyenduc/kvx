@@ -35,9 +35,10 @@ func (m *Model) layout() {
 	if m.narrow {
 		m.vaultW, m.secretW, m.detailW = m.width, m.width, m.width
 	} else {
-		// Three panes: vaults get the least, detail the most.
-		m.vaultW = clamp(m.width/5, 16, 28)
-		m.secretW = clamp(m.width*2/5, 24, 44)
+		// Size the vault pane to the names it actually holds: real vault
+		// names run well past the 28 columns that fit a demo fixture.
+		m.vaultW = clamp(m.widestVault(), 16, m.width/4)
+		m.secretW = clamp(m.width*2/5, 24, 48)
 		m.detailW = m.width - m.vaultW - m.secretW
 	}
 
@@ -47,6 +48,18 @@ func (m *Model) layout() {
 	m.vaultList.SetSize(m.vaultW-borderW-padW, inner)
 	m.secretList.SetSize(m.secretW-borderW-padW, inner)
 	m.detail.SetSize(m.detailW-borderW-padW, inner)
+}
+
+// widestVault is the pane width needed to show every vault name in full,
+// including the cursor, the favourite star and the border and padding.
+func (m Model) widestVault() int {
+	widest := 0
+	for _, it := range m.vaultList.Items() {
+		if n := len([]rune(it.Name)); n > widest {
+			widest = n
+		}
+	}
+	return widest + 2 + borderW + padW // cursor "› " plus the pane chrome
 }
 
 func clamp(v, lo, hi int) int {
@@ -70,6 +83,8 @@ func (m Model) View() tea.View {
 
 	var body string
 	switch {
+	case m.mode == modeValue:
+		body = m.wideValueBody()
 	case m.mode == modeDialog:
 		body = m.dialogBody()
 	case m.screen == screenSubscriptions:
@@ -124,6 +139,28 @@ func (m Model) mainBody() string {
 		}
 	}
 	return lipgloss.JoinHorizontal(lipgloss.Top, vaults, secrets, detail)
+}
+
+// wideValueBody shows one value across the whole terminal, unindented, so a
+// mouse selection yields exactly the value. Most secrets then fit on a single
+// line, which matters where OSC 52 copy is unavailable (browser Bastion).
+func (m Model) wideValueBody() string {
+	meta := m.detail.Meta()
+	value, ok := m.detail.Value()
+	if !ok {
+		return m.theme.Dim.Render("No value loaded.")
+	}
+
+	head := m.theme.PaneTitle.Render(meta.Name) +
+		m.theme.Dim.Render("  version "+shortVersion(meta.Version)+"  ·  vault "+m.vault.Name)
+	hint := m.theme.Dim.Render("Select the value with the mouse to copy it. Any key returns.")
+
+	body := value
+	if m.width > 0 {
+		body = lipgloss.NewStyle().Width(m.width).Render(value)
+	}
+	lines := []string{head, "", body, "", hint}
+	return lipgloss.NewStyle().Height(m.paneHeight()).Render(strings.Join(lines, "\n"))
 }
 
 // dialogBody centres the modal in the pane area.
@@ -215,7 +252,7 @@ func (m Model) helpLine() string {
 	if m.mode == modeHistory {
 		return m.theme.Subtle.Render("↑↓ move  enter view version  H/esc back  q quit")
 	}
-	if m.mode == modeDialog {
+	if m.mode == modeDialog || m.mode == modeValue {
 		return ""
 	}
 	if m.screen == screenSubscriptions {

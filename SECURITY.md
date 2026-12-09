@@ -50,9 +50,14 @@ Azure on every refusal path.
 ## Clipboard
 
 Copying uses the OSC 52 escape sequence, so your terminal emulator does the
-copying. This is what makes copy work over SSH and Azure Bastion with no X
-server — but it also means the value passes through the terminal, and some
-terminals keep clipboard history.
+copying. This is what makes copy work over SSH with no X server — but it also
+means the value passes through the terminal, and some terminals keep clipboard
+history.
+
+OSC 52 is fire-and-forget: the terminal sends no reply, so `kvx` cannot know
+whether a copy landed. It therefore says "sent to the terminal clipboard",
+never "copied". Browser-based Azure Bastion ignores the sequence entirely; see
+the README for the fallback.
 
 `clipboard_clear_after` (default 30s) sends an empty OSC 52 payload afterwards.
 **Not every terminal honours clearing**, so treat a copied secret as present in

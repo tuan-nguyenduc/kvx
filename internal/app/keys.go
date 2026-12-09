@@ -11,6 +11,7 @@ type KeyMap struct {
 	Right    key.Binding
 	Enter    key.Binding
 	Reveal   key.Binding
+	WideView key.Binding
 	Copy     key.Binding
 	CopyName key.Binding
 	History  key.Binding
@@ -32,6 +33,7 @@ func DefaultKeyMap() KeyMap {
 		Right:    key.NewBinding(key.WithKeys("right", "l"), key.WithHelp("→/l", "right")),
 		Enter:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
 		Reveal:   key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "reveal")),
+		WideView: key.NewBinding(key.WithKeys("V"), key.WithHelp("V", "full-width value")),
 		Copy:     key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "copy value")),
 		CopyName: key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy name")),
 		History:  key.NewBinding(key.WithKeys("H"), key.WithHelp("H", "history")),
@@ -54,7 +56,7 @@ func (k KeyMap) ShortHelp() []key.Binding {
 func (k KeyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.NextPane, k.PrevPane, k.Left, k.Right, k.Enter},
-		{k.Reveal, k.Copy, k.CopyName, k.History},
+		{k.Reveal, k.WideView, k.Copy, k.CopyName, k.History},
 		{k.New, k.Edit, k.Toggle},
 		{k.Switch, k.Refresh, k.Help, k.Quit},
 	}

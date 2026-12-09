@@ -21,6 +21,8 @@ func TestDebugLogNeverContainsSecretValues(t *testing.T) {
 	d.key("tab")
 	for i := 0; i < 10; i++ {
 		d.key("v") // fetch + reveal
+		d.key("V") // full-width value view
+		d.key("esc")
 		d.key("c") // copy
 		d.key("y") // copy name
 		d.key("down")
