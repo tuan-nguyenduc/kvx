@@ -24,10 +24,10 @@ Type "/" Sleep 400ms
 Type "dbc" Sleep 1.5s
 Enter Sleep 600ms
 
-# Reveal it, then show it full width for copying by hand.
+# Reveal it: too wide for the pane, so it opens full width on one line,
+# ready to select and copy.
 Tab Sleep 1s
-Type "v" Sleep 2s
-Type "V" Sleep 2.5s
+Type "v" Sleep 3s
 Escape Sleep 1s
 
 # Find a secret across every vault in the subscription.
