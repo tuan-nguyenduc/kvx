@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -257,4 +258,94 @@ func TestStaleSecretsResponseIgnored(t *testing.T) {
 	d := browse(t)
 	d.send(secretsLoadedMsg{vaultURI: "https://kv-other.vault.azure.net/", secrets: []azure.SecretMeta{{Name: "ghost"}}})
 	d.assertNotContains("ghost")
+}
+
+// forbiddenErr fabricates the 403 Key Vault returns without the right role.
+func forbiddenErr() error {
+	return &azcore.ResponseError{
+		StatusCode:  403,
+		ErrorCode:   "Forbidden",
+		RawResponse: &http.Response{StatusCode: 403},
+	}
+}
+
+func TestFavoriteVaultsArePinnedToTheTop(t *testing.T) {
+	d := newDriver(t, Options{
+		Subscription:   "contoso-dev",
+		FavoriteVaults: []string{"kv-data-dev"},
+	})
+	it, ok := d.m.vaultList.Selected()
+	if !ok {
+		t.Fatal("a vault should be selected")
+	}
+	if it.Name != "★ kv-data-dev" {
+		t.Fatalf("the favourite should be first and marked, got %q", it.Name)
+	}
+	// It must still open: the marker is display only.
+	d.key("enter")
+	if d.m.vault.Name != "kv-data-dev" {
+		t.Fatalf("opened %q", d.m.vault.Name)
+	}
+}
+
+func TestUnknownFavoritesAreIgnored(t *testing.T) {
+	d := newDriver(t, Options{
+		Subscription:   "contoso-dev",
+		FavoriteVaults: []string{"kv-does-not-exist"},
+	})
+	if d.m.vaultList.Total() != 2 {
+		t.Fatalf("vault list = %d, want the 2 real vaults", d.m.vaultList.Total())
+	}
+}
+
+func TestClipboardClearIsAnnouncedWhenEnabled(t *testing.T) {
+	d := newDriver(t, Options{
+		Subscription: "contoso-dev", Vault: "kv-app-dev",
+		ClipboardClearAfter: 30 * time.Second,
+	})
+	d.key("tab")
+	d.m.showSelectedSecret()
+	d.key("v")
+	d.key("c")
+	d.assertContains("Clearing in 30s")
+}
+
+func TestClipboardClearCanBeDisabled(t *testing.T) {
+	d := newDriver(t, Options{Subscription: "contoso-dev", Vault: "kv-app-dev"})
+	d.key("tab")
+	d.m.showSelectedSecret()
+	d.key("v")
+	d.key("c")
+	d.assertContains("Copied")
+	d.assertNotContains("Clearing in")
+}
+
+func TestSwitchSubscriptionReturnsToThePicker(t *testing.T) {
+	d := browse(t)
+	d.key("tab")
+	d.key("v")
+	d.key("s")
+	if d.m.screen != screenSubscriptions {
+		t.Fatal("s should return to the subscription picker")
+	}
+	if d.m.detail.HasValue() {
+		t.Fatal("switching subscription must drop the held value")
+	}
+	d.assertContains("contoso-prod")
+
+	// Picking another subscription loads its vaults.
+	d.m.subList.SelectName("contoso-staging")
+	d.key("enter")
+	d.assertContains("kv-app-stg")
+}
+
+func TestRefreshReloadsTheCurrentPane(t *testing.T) {
+	d := browse(t)
+	d.key("tab")
+	d.key("v")
+	d.key("r")
+	if d.m.detail.HasValue() {
+		t.Fatal("refresh must drop the held value")
+	}
+	d.assertContains("db-connection-string")
 }

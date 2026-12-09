@@ -43,6 +43,10 @@ func summarize(m tea.Msg) string {
 	case secretValueMsg:
 		// The name is metadata; the value is not logged, not even its length.
 		return "value for " + m.value.Name + " (redacted)"
+	case versionsLoadedMsg:
+		return fmt.Sprintf("%d versions of %s", len(m.versions), m.name)
+	case writeDoneMsg:
+		return "write done: " + m.what
 	case errMsg:
 		if m.diag == nil {
 			return "error"

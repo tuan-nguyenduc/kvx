@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -9,17 +10,28 @@ import (
 	"github.com/tuan-nguyenduc/kvx/internal/ui"
 )
 
-// ClipboardClearAfter is how long a copied value is left in the clipboard
-// before kvx asks the terminal to clear it. Zero disables clearing.
-var ClipboardClearAfter = 30 * time.Second
-
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// A dialog owns every key: a stray q must not quit mid-write.
+	if m.mode == modeDialog {
+		if msg.String() == "ctrl+c" {
+			m.flow.wipe()
+			m.detail.Clear()
+			m.quitting = true
+			return m, tea.Quit
+		}
+		return m.handleDialogKey(msg)
+	}
+
 	// The filter input owns every key while it has focus, except ctrl+c.
 	filtering := m.focusedList() != nil && m.focusedList().Filtering()
 	if key.Matches(msg, m.keys.Quit) && (!filtering || msg.String() == "ctrl+c") {
 		m.detail.Clear() // never leave a value behind on quit
 		m.quitting = true
 		return m, tea.Quit
+	}
+
+	if m.mode == modeHistory {
+		return m.handleHistoryKey(msg)
 	}
 
 	if m.showHelp && !filtering {
@@ -123,14 +135,55 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Refresh):
 		return m.refresh()
 
-	case key.Matches(msg, m.keys.New), key.Matches(msg, m.keys.Edit), key.Matches(msg, m.keys.Toggle):
-		if !m.allowWrite {
-			return m, notice("Read-only. Restart with --allow-write to change secrets.")
-		}
-		return m, notice("Write actions arrive in the next release.")
+	case key.Matches(msg, m.keys.New):
+		return m.startWrite(writeNew)
+
+	case key.Matches(msg, m.keys.Edit):
+		return m.startWrite(writeEdit)
+
+	case key.Matches(msg, m.keys.Toggle):
+		return m.startWrite(writeToggle)
 
 	case key.Matches(msg, m.keys.History):
-		return m, notice("Version history arrives in the next release.")
+		if m.detail.Empty() {
+			return m, notice("Pick a secret first.")
+		}
+		m.loading++
+		return m, m.loadVersions(m.vault.URI, m.detail.Meta().Name)
+	}
+	return m, nil
+}
+
+// handleHistoryKey drives the version history list.
+func (m Model) handleHistoryKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+	var consumed bool
+	m.versionList, cmd, consumed = m.versionList.Update(msg)
+	if consumed {
+		return m, cmd
+	}
+
+	switch {
+	case msg.String() == "esc", key.Matches(msg, m.keys.History):
+		m.mode = modeBrowse
+		m.layout()
+		return m, nil
+
+	case key.Matches(msg, m.keys.Enter), key.Matches(msg, m.keys.Reveal):
+		it, ok := m.versionList.Selected()
+		if !ok {
+			return m, nil
+		}
+		meta, ok := m.versionByRow(it.Name)
+		if !ok {
+			return m, nil
+		}
+		// Showing another version drops the value held for the current one.
+		m.detail.SetMeta(meta)
+		m.mode = modeBrowse
+		m.focus = paneDetail
+		m.layout()
+		return m, m.fetchValue()
 	}
 	return m, nil
 }
@@ -145,10 +198,13 @@ func (m Model) copyValue() (tea.Model, tea.Cmd) {
 		// Fetch, then the user presses c again: copying must be deliberate.
 		return m, tea.Batch(m.fetchValue(), notice("Fetching value — press c again to copy."))
 	}
-	cmds := []tea.Cmd{tea.SetClipboard(v), notice("Copied " + m.detail.Meta().Name + " to the clipboard.")}
-	if ClipboardClearAfter > 0 {
-		cmds = append(cmds, tea.Tick(ClipboardClearAfter, func(time.Time) tea.Msg { return clearClipboardMsg{} }))
+	msg := "Copied " + m.detail.Meta().Name + " to the clipboard."
+	cmds := []tea.Cmd{tea.SetClipboard(v)}
+	if m.clearAfter > 0 {
+		msg += fmt.Sprintf(" Clearing in %s.", m.clearAfter)
+		cmds = append(cmds, tea.Tick(m.clearAfter, func(time.Time) tea.Msg { return clearClipboardMsg{} }))
 	}
+	cmds = append(cmds, notice(msg))
 	return m, tea.Batch(cmds...)
 }
 

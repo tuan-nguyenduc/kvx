@@ -41,6 +41,8 @@ func (m *Model) layout() {
 		m.detailW = m.width - m.vaultW - m.secretW
 	}
 
+	m.dialog.SetWidth(min(max(m.width-20, 32), 70))
+	m.versionList.SetSize(m.detailW-borderW-padW, inner)
 	m.subList.SetSize(m.width-borderW-padW, inner)
 	m.vaultList.SetSize(m.vaultW-borderW-padW, inner)
 	m.secretList.SetSize(m.secretW-borderW-padW, inner)
@@ -67,9 +69,12 @@ func (m Model) View() tea.View {
 	}
 
 	var body string
-	if m.screen == screenSubscriptions {
+	switch {
+	case m.mode == modeDialog:
+		body = m.dialogBody()
+	case m.screen == screenSubscriptions:
 		body = m.pane("Subscriptions", m.subList.View(m.theme), true, m.width)
-	} else {
+	default:
 		body = m.mainBody()
 	}
 
@@ -97,7 +102,16 @@ func (m Model) mainBody() string {
 		m.focus == paneSecrets,
 		m.secretW,
 	)
-	detail := m.pane("Detail", m.detail.View(m.theme, m.spinner.View()), m.focus == paneDetail, m.detailW)
+	right := m.pane("Detail", m.detail.View(m.theme, m.spinner.View()), m.focus == paneDetail, m.detailW)
+	if m.mode == modeHistory {
+		right = m.pane(
+			fmt.Sprintf("History of %s (%d)", m.detail.Meta().Name, m.versionList.Total()),
+			m.versionList.View(m.theme),
+			true,
+			m.detailW,
+		)
+	}
+	detail := right
 
 	if m.narrow {
 		switch m.focus {
@@ -110,6 +124,12 @@ func (m Model) mainBody() string {
 		}
 	}
 	return lipgloss.JoinHorizontal(lipgloss.Top, vaults, secrets, detail)
+}
+
+// dialogBody centres the modal in the pane area.
+func (m Model) dialogBody() string {
+	box := m.dialog.View(m.theme)
+	return lipgloss.Place(m.width, m.paneHeight(), lipgloss.Center, lipgloss.Center, box)
 }
 
 func (m Model) secretsBody() string {
@@ -191,6 +211,12 @@ func (m Model) status() string {
 func (m Model) helpLine() string {
 	if m.showHelp {
 		return m.help.FullHelpView(m.keys.FullHelp())
+	}
+	if m.mode == modeHistory {
+		return m.theme.Subtle.Render("↑↓ move  enter view version  H/esc back  q quit")
+	}
+	if m.mode == modeDialog {
+		return ""
 	}
 	if m.screen == screenSubscriptions {
 		return m.theme.Subtle.Render("↑↓ move  enter select  / filter  q quit")

@@ -12,6 +12,7 @@ import (
 
 	"github.com/tuan-nguyenduc/kvx/internal/app"
 	"github.com/tuan-nguyenduc/kvx/internal/azure"
+	"github.com/tuan-nguyenduc/kvx/internal/config"
 	"github.com/tuan-nguyenduc/kvx/internal/version"
 )
 
@@ -30,6 +31,7 @@ type flags struct {
 	debug        bool
 	logFile      string
 	timeout      time.Duration
+	timeoutSet   bool
 }
 
 func newRootCmd() *cobra.Command {
@@ -42,7 +44,8 @@ func newRootCmd() *cobra.Command {
 			"built for vaults behind private endpoints where the portal can't\n" +
 			"reach the data plane.",
 		SilenceUsage: true,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			f.timeoutSet = cmd.Flags().Changed("timeout")
 			return run(f)
 		},
 	}
@@ -56,6 +59,7 @@ func newRootCmd() *cobra.Command {
 	pf.StringVar(&f.logFile, "log-file", "", "write the debug log to this file instead of stderr")
 	pf.DurationVar(&f.timeout, "timeout", 15*time.Second, "timeout for each Azure call")
 
+	root.AddCommand(newDoctorCmd(&f))
 	root.AddCommand(&cobra.Command{
 		Use:   "version",
 		Short: "Print the kvx version",
@@ -76,6 +80,20 @@ func newClient(f flags) (azure.Client, error) {
 }
 
 func run(f flags) error {
+	cfg, err := config.Load()
+	if err != nil {
+		// A broken config should not block the TUI; say so and use defaults.
+		fmt.Fprintln(os.Stderr, "kvx: ignoring config:", err)
+		cfg = config.Default()
+	}
+	// Flags win over the config file.
+	if f.subscription == "" {
+		f.subscription = cfg.DefaultSubscription
+	}
+	if !f.timeoutSet {
+		f.timeout = cfg.Timeout
+	}
+
 	client, err := newClient(f)
 	if err != nil {
 		return err
@@ -94,13 +112,15 @@ func run(f flags) error {
 	}
 
 	m := app.New(app.Options{
-		Client:       client,
-		Log:          logw,
-		Timeout:      f.timeout,
-		AllowWrite:   f.allowWrite,
-		Subscription: f.subscription,
-		Vault:        f.vault,
-		Demo:         f.demo,
+		Client:              client,
+		Log:                 logw,
+		Timeout:             f.timeout,
+		AllowWrite:          f.allowWrite,
+		Subscription:        f.subscription,
+		Vault:               f.vault,
+		Demo:                f.demo,
+		FavoriteVaults:      cfg.FavoriteVaults,
+		ClipboardClearAfter: cfg.ClipboardClearAfter,
 	})
 	_, err = tea.NewProgram(m).Run()
 	return err

@@ -27,6 +27,11 @@ type Options struct {
 	Demo         bool
 	// Log receives redacted debug output when --debug is on. Nil disables it.
 	Log io.Writer
+	// FavoriteVaults are pinned to the top of the vault list.
+	FavoriteVaults []string
+	// ClipboardClearAfter is how long a copied value stays in the clipboard.
+	// Zero disables clearing.
+	ClipboardClearAfter time.Duration
 }
 
 type screen int
@@ -34,6 +39,16 @@ type screen int
 const (
 	screenSubscriptions screen = iota
 	screenMain
+)
+
+// mode is what the root model is showing: the normal panes, the version
+// history list, or a modal dialog.
+type mode int
+
+const (
+	modeBrowse mode = iota
+	modeHistory
+	modeDialog
 )
 
 type pane int
@@ -51,12 +66,15 @@ type Model struct {
 	timeout    time.Duration
 	allowWrite bool
 	demo       bool
+	favorites  []string
+	clearAfter time.Duration
 
 	wantSubscription string
 	wantVault        string
 
 	screen screen
 	focus  pane
+	mode   mode
 
 	subs    []azure.Subscription
 	sub     azure.Subscription
@@ -64,10 +82,14 @@ type Model struct {
 	vault   azure.Vault
 	secrets []azure.SecretMeta
 
-	subList    ui.List
-	vaultList  ui.List
-	secretList ui.List
-	detail     ui.Detail
+	subList     ui.List
+	vaultList   ui.List
+	secretList  ui.List
+	versionList ui.List
+	detail      ui.Detail
+	dialog      ui.Dialog
+	flow        *writeFlow
+	versions    []azure.SecretMeta
 
 	theme   ui.Theme
 	keys    KeyMap
@@ -107,12 +129,15 @@ func New(o Options) Model {
 		timeout:          o.Timeout,
 		allowWrite:       o.AllowWrite,
 		demo:             o.Demo,
+		favorites:        o.FavoriteVaults,
+		clearAfter:       o.ClipboardClearAfter,
 		wantSubscription: o.Subscription,
 		wantVault:        o.Vault,
 		screen:           screenSubscriptions,
 		subList:          ui.NewList("Subscriptions", true),
 		vaultList:        ui.NewList("Vaults", true),
 		secretList:       ui.NewList("Secrets", true),
+		versionList:      ui.NewList("Versions", false),
 		theme:            ui.NewTheme(true),
 		keys:             DefaultKeyMap(),
 		help:             help.New(),
@@ -182,6 +207,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.detail.SetValue(msg.value)
 		m.detail.ToggleReveal()
 		return m, nil
+
+	case versionsLoadedMsg:
+		m.loading--
+		if msg.vaultURI != m.vault.URI || msg.name != m.detail.Meta().Name {
+			return m, nil
+		}
+		m.versions = msg.versions
+		m.setVersionItems()
+		m.mode = modeHistory
+		m.layout()
+		return m, nil
+
+	case writeDoneMsg:
+		m.loading--
+		if msg.vaultURI != m.vault.URI {
+			return m, nil
+		}
+		// Re-read the vault so the list shows what Azure now holds.
+		m.detail.Clear()
+		m.loading++
+		return m, tea.Batch(notice(msg.what), m.loadSecrets(msg.vaultURI))
 
 	case errMsg:
 		if m.loading > 0 {
@@ -265,16 +311,73 @@ func (m Model) selectSubscription(s azure.Subscription) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) setVaultItems() {
-	items := make([]ui.ListItem, len(m.vaults))
-	for i, v := range m.vaults {
+	// Favourites first, in the order the config lists them, then the rest.
+	ordered := make([]azure.Vault, 0, len(m.vaults))
+	for _, fav := range m.favorites {
+		for _, v := range m.vaults {
+			if strings.EqualFold(v.Name, fav) {
+				ordered = append(ordered, v)
+			}
+		}
+	}
+	for _, v := range m.vaults {
+		if !m.isFavorite(v.Name) {
+			ordered = append(ordered, v)
+		}
+	}
+
+	items := make([]ui.ListItem, len(ordered))
+	for i, v := range ordered {
 		note := v.Location
 		if strings.EqualFold(v.PublicNetworkAccess, "Disabled") {
 			note = "private · " + v.Location
 		}
-		items[i] = ui.ListItem{Name: v.Name, Note: note}
+		name := v.Name
+		if m.isFavorite(v.Name) {
+			name = "★ " + v.Name
+		}
+		items[i] = ui.ListItem{Name: name, Note: note}
 	}
 	m.vaultList.SetItems(items)
 }
+
+// isFavorite reports whether a vault is pinned in the config.
+func (m Model) isFavorite(name string) bool {
+	for _, f := range m.favorites {
+		if strings.EqualFold(f, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) setVersionItems() {
+	items := make([]ui.ListItem, len(m.versions))
+	for i, v := range m.versions {
+		note := ""
+		if v.Updated != nil {
+			note = v.Updated.Format("2006-01-02")
+		}
+		if i == 0 {
+			note += " · current"
+		}
+		items[i] = ui.ListItem{Name: shortVersion(v.Version), Note: note, Status: ui.ExpiryStatus(v)}
+	}
+	m.versionList.SetItems(items)
+}
+
+// versionByRow maps a history row back to its metadata.
+func (m Model) versionByRow(row string) (azure.SecretMeta, bool) {
+	for _, v := range m.versions {
+		if shortVersion(v.Version) == row {
+			return v, true
+		}
+	}
+	return azure.SecretMeta{}, false
+}
+
+// vaultName strips the favourite marker from a list row.
+func vaultName(row string) string { return strings.TrimPrefix(row, "★ ") }
 
 func (m *Model) setSecretItems() {
 	items := make([]ui.ListItem, len(m.secrets))
@@ -310,7 +413,7 @@ func (m *Model) openSelectedVault() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	v, ok := m.vaultByName(it.Name)
+	v, ok := m.vaultByName(vaultName(it.Name))
 	if !ok || v.URI == m.vault.URI {
 		return nil
 	}

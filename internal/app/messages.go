@@ -20,6 +20,18 @@ type (
 		vaultURI string
 		value    azure.SecretValue
 	}
+	versionsLoadedMsg struct {
+		vaultURI string
+		name     string
+		versions []azure.SecretMeta
+	}
+	// writeDoneMsg reports a completed write. what is a human sentence; it
+	// never contains the value that was written.
+	writeDoneMsg struct {
+		vaultURI string
+		name     string
+		what     string
+	}
 	// errMsg carries a classified failure. It never holds a secret value.
 	errMsg struct{ diag *azure.Diagnosis }
 	// noticeMsg shows a transient line in the status bar.
@@ -72,6 +84,13 @@ func (m Model) loadSecretValue(vaultURI, name, version string) tea.Cmd {
 	return m.run(vaultURI, func(ctx context.Context) (tea.Msg, error) {
 		v, err := m.client.GetSecret(ctx, vaultURI, name, version)
 		return secretValueMsg{vaultURI: vaultURI, value: v}, err
+	})
+}
+
+func (m Model) loadVersions(vaultURI, name string) tea.Cmd {
+	return m.run(vaultURI, func(ctx context.Context) (tea.Msg, error) {
+		vs, err := m.client.ListVersions(ctx, vaultURI, name)
+		return versionsLoadedMsg{vaultURI: vaultURI, name: name, versions: vs}, err
 	})
 }
 
