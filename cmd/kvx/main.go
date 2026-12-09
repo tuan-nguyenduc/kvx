@@ -132,6 +132,7 @@ func run(f flags) error {
 		Subscription:        f.subscription,
 		Vault:               f.vault,
 		Demo:                f.demo,
+		TermProgram:         os.Getenv("TERM_PROGRAM"),
 		FavoriteVaults:      cfg.FavoriteVaults,
 		ClipboardClearAfter: cfg.ClipboardClearAfter,
 	})

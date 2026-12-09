@@ -17,6 +17,10 @@ linters:
       - path: _test\.go
         linters: [gosec]
         text: "G304"
+      # The pty test builds and runs kvx itself; the paths are its own.
+      - path: _test\.go
+        linters: [gosec]
+        text: "G204"
 
 formatters:
   enable:

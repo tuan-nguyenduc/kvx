@@ -64,8 +64,9 @@ It exits non-zero if any check fails, so it works in scripts too.
 | `tab` / `shift+tab`, `←/→`, `h/l` | switch pane |
 | `enter` | open selection |
 | `/` | fuzzy filter the current list; `esc` clears |
-| `v` | load and reveal the value (`v` again re-masks) |
-| `V` | show the value full width on one line, to select and copy by hand |
+| `v` | load and reveal the value (`v` again re-masks); a value too long for the pane opens full width automatically |
+| `V` | force the full-width view for any value |
+| `p` | print the value unwrapped (offered only when it is wider than the screen) |
 | `c` | copy the value to the clipboard |
 | `y` | copy the secret name |
 | `F` | find a secret across **every vault** in the subscription |
@@ -127,15 +128,25 @@ for any other terminal output. **This is the flow to use in a browser-based
 Bastion session:**
 
 1. select the secret
-2. press **`V`** — the value is shown across the full terminal width,
-   unindented and usually on one line
-3. drag over it and copy
+2. press **`v`**
+3. drag over the value and copy
 
-`V` exists precisely for this: in the normal detail pane a long connection
-string wraps inside a narrow column, so a mouse selection picks up the line
-break and the indentation along with it. The full-width view gives you the
-value and nothing else. Any key returns, and the value is re-masked on the way
-out.
+`kvx` never shows a value wrapped, because a selection that spans a line break
+picks up the break and gives you a broken string. A value that fits stays in
+the detail pane; one that does not — a connection string, say — opens across
+the full terminal width on a single line. Any key returns, and the value is
+re-masked on the way out. `V` forces that full-width view for any value.
+
+**Values wider than the whole terminal** (a service-account JSON, a
+certificate) cannot fit on one line at all. In that case — and only then —
+the view offers **`p`**: `kvx`
+steps aside, prints the value to the terminal as a single logical line and
+waits. The terminal *soft-wraps* it, so selecting the block copies it
+unbroken however long it is — unlike the TUI's own rendering, which has to
+insert real line breaks. Press Enter to return.
+
+Note that `p` leaves the value in your terminal's scrollback until you clear
+it; see [SECURITY.md](SECURITY.md).
 
 **The `c` key — depends on your terminal.** It uses the OSC 52 escape
 sequence, which asks *the terminal* to set the clipboard with no selection

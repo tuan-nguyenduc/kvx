@@ -73,8 +73,8 @@ func TestSelectingAnOlderVersionShowsThatValue(t *testing.T) {
 	}
 
 	d.key("enter")
-	if d.m.mode != modeBrowse {
-		t.Fatal("enter should return to the detail pane")
+	if d.m.mode != modeBrowse && d.m.mode != modeValue {
+		t.Fatalf("enter should show the version, mode = %v", d.m.mode)
 	}
 	if got := d.m.detail.Meta().Version; got != want.Version {
 		t.Fatalf("detail shows version %q, want %q", got, want.Version)

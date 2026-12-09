@@ -39,8 +39,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.mode == modeValue {
-		// Any key leaves, and the value is re-masked on the way out so it is
-		// not left on screen behind the panes.
+		// p prints the value to the terminal instead of leaving: for a value
+		// wider than the screen it is the only way to copy it by hand.
+		if key.Matches(msg, m.keys.RawValue) {
+			return m, m.printValue()
+		}
+		// Any other key leaves, and the value is re-masked on the way out so
+		// it is not left on screen behind the panes.
 		m.mode = modeBrowse
 		m.detail.Mask()
 		m.layout()
@@ -126,9 +131,13 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if !m.detail.HasValue() {
-			return m, m.fetchValue()
+			return m, m.fetchValue(fetchReveal)
 		}
-		m.detail.ToggleReveal()
+		if m.detail.Revealed() {
+			m.detail.Mask()
+			return m, nil
+		}
+		m.revealValue()
 		return m, nil
 
 	case key.Matches(msg, m.keys.WideView):
@@ -136,19 +145,31 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if !m.detail.HasValue() {
-			// Fetch first; the user presses V again to see it.
-			return m, tea.Batch(m.fetchValue(), notice("Fetching value — press V again."))
+			return m, m.fetchValue(fetchWide)
 		}
 		m.mode = modeValue
 		m.layout()
 		return m, nil
+
+	case key.Matches(msg, m.keys.RawValue):
+		if m.detail.Empty() {
+			return m, nil
+		}
+		if !m.detail.HasValue() {
+			return m, m.fetchValue(fetchPrint)
+		}
+		return m, m.printValue()
 
 	case key.Matches(msg, m.keys.Copy):
 		return m.copyValue()
 
 	case key.Matches(msg, m.keys.CopyName):
 		if it, ok := m.secretList.Selected(); ok {
-			return m, tea.Batch(tea.SetClipboard(it.Name), notice("Sent name "+it.Name+" to the terminal clipboard."))
+			if m.clipboardWarn != "" {
+				return m, tea.Batch(tea.SetClipboard(it.Name),
+					warnNotice(m.clipboardWarn+" — select the name to copy it."))
+			}
+			return m, tea.Batch(tea.SetClipboard(it.Name), notice("Sent name "+it.Name+" to the clipboard."))
 		}
 		return m, nil
 
@@ -241,7 +262,7 @@ func (m Model) handleHistoryKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeBrowse
 		m.focus = paneDetail
 		m.layout()
-		return m, m.fetchValue()
+		return m, m.fetchValue(fetchReveal)
 	}
 	return m, nil
 }
@@ -254,15 +275,26 @@ func (m Model) copyValue() (tea.Model, tea.Cmd) {
 	v, ok := m.detail.Value()
 	if !ok {
 		// Fetch, then the user presses c again: copying must be deliberate.
-		return m, tea.Batch(m.fetchValue(), notice("Fetching value — press c again to copy."))
+		return m, tea.Batch(m.fetchValue(fetchCopy), notice("Fetching value — press c again to copy."))
 	}
 	// OSC 52 is fire-and-forget: the terminal may silently ignore it (browser
 	// based Azure Bastion does). Never claim a copy that cannot be confirmed.
-	msg := "Sent " + m.detail.Meta().Name + " to the clipboard — press V if nothing pasted."
+	// The sequence is sent either way: the warning is a guess, the copy is not.
+	name := m.detail.Meta().Name
 	cmds := []tea.Cmd{tea.SetClipboard(v)}
+	// The sequence goes out either way: the warning is a guess from
+	// $TERM_PROGRAM, so a wrong guess must never cost a working copy — and
+	// the auto-clear still runs in case it did land.
+	if m.clearAfter > 0 {
+		cmds = append(cmds, tea.Tick(m.clearAfter, func(time.Time) tea.Msg { return clearClipboardMsg{} }))
+	}
+	if m.clipboardWarn != "" {
+		cmds = append(cmds, warnNotice(m.clipboardWarn+" — press v, then select the value."))
+		return m, tea.Batch(cmds...)
+	}
+	msg := "Sent " + name + " to the clipboard — press V if nothing pasted."
 	if m.clearAfter > 0 {
 		msg += fmt.Sprintf(" Clearing in %s.", m.clearAfter)
-		cmds = append(cmds, tea.Tick(m.clearAfter, func(time.Time) tea.Msg { return clearClipboardMsg{} }))
 	}
 	cmds = append(cmds, notice(msg))
 	return m, tea.Batch(cmds...)
@@ -295,14 +327,21 @@ func (m Model) movePane(d int) (tea.Model, tea.Cmd) {
 	}
 
 	var cmd tea.Cmd
-	switch {
-	case m.focus == paneVaults && next == paneSecrets:
-		cmd = m.openSelectedVault()
-	case next == paneDetail:
+	switch next {
+	case paneSecrets:
+		if m.focus == paneVaults {
+			cmd = m.openSelectedVault()
+		}
+		// Landing on the secret list selects what it highlights, so v, c and
+		// p act on something instead of silently doing nothing. When the vault
+		// is still loading, secretsLoadedMsg does the same on arrival.
+		m.showSelectedSecret()
+	case paneDetail:
 		m.showSelectedSecret()
 		if m.detail.Empty() {
 			next = m.focus // nothing to show; stay put
 		}
+	case paneVaults:
 	}
 	m.focus = next
 	m.layout()

@@ -34,10 +34,12 @@ type (
 	}
 	// errMsg carries a classified failure. It never holds a secret value.
 	errMsg struct{ diag *azure.Diagnosis }
-	// noticeMsg shows a transient line in the status bar.
+	// noticeMsg shows a transient line in the status bar. warn marks it as a
+	// caution rather than a confirmation.
 	noticeMsg struct {
 		text string
 		at   time.Time
+		warn bool
 	}
 	// expireNoticeMsg clears a notice raised at the given time.
 	expireNoticeMsg struct{ at time.Time }
@@ -95,10 +97,15 @@ func (m Model) loadVersions(vaultURI, name string) tea.Cmd {
 }
 
 // notice shows text in the status bar and schedules its removal.
-func notice(text string) tea.Cmd {
+func notice(text string) tea.Cmd { return noticeAt(text, false) }
+
+// warnNotice shows a caution: something did not work as the key implies.
+func warnNotice(text string) tea.Cmd { return noticeAt(text, true) }
+
+func noticeAt(text string, warn bool) tea.Cmd {
 	at := time.Now()
 	return tea.Batch(
-		func() tea.Msg { return noticeMsg{text: text, at: at} },
-		tea.Tick(4*time.Second, func(time.Time) tea.Msg { return expireNoticeMsg{at: at} }),
+		func() tea.Msg { return noticeMsg{text: text, at: at, warn: warn} },
+		tea.Tick(6*time.Second, func(time.Time) tea.Msg { return expireNoticeMsg{at: at} }),
 	)
 }

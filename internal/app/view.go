@@ -18,6 +18,8 @@ const (
 	borderW = 2 // left + right border
 	padW    = 2 // left + right padding
 	borderH = 2 // top + bottom border
+	// detailLabelW is the label column the detail pane puts before a value.
+	detailLabelW = 9
 )
 
 // layout recomputes pane sizes for the current terminal size. Below 100
@@ -148,7 +150,13 @@ func (m Model) wideValueBody() string {
 
 	head := m.theme.PaneTitle.Render(meta.Name) +
 		m.theme.Dim.Render("  version "+shortVersion(meta.Version)+"  ·  vault "+m.vault.Name)
-	hint := m.theme.Dim.Render("Select the value with the mouse to copy it. Any key returns.")
+	// p only earns a mention when the value still wraps here: below that it
+	// is noise, and a wrapped value is the only case selection cannot handle.
+	hintText := "Select the value to copy it · any key returns"
+	if m.width > 0 && lipgloss.Width(value) > m.width {
+		hintText = "Too wide to show on one line · p prints it unwrapped so it can be copied · any key returns"
+	}
+	hint := m.theme.Dim.Render(hintText)
 
 	body := value
 	if m.width > 0 {
@@ -269,6 +277,8 @@ func (m Model) status() string {
 			s += " " + m.theme.Subtle.Render(m.diag.Hint)
 		}
 		return truncate(s, m.width)
+	case m.notice != "" && m.noticeWarn:
+		return truncate(m.theme.Warn.Render("! "+m.notice), m.width)
 	case m.notice != "":
 		return truncate(m.theme.Ok.Render("✓ "+m.notice), m.width)
 	case m.loading > 0:

@@ -49,6 +49,21 @@ the UI stays responsive. They are not persisted either.
 `TestWriteKeysDoNothingWithoutAllowWrite` assert that **zero** calls reach
 Azure on every refusal path.
 
+## Printing a value (`p`)
+
+`p` suspends the TUI and writes one value to the terminal as a single line, so
+it can be selected and copied where OSC 52 does not work and the value is too
+wide to show unwrapped inside the panes.
+
+This is the one place `kvx` puts a value outside its own rendering, and it is
+always an explicit keypress on a secret you have already chosen. The value
+then stays in your terminal's **scrollback** until you clear it (`clear` does
+not always drop scrollback; use your terminal's "clear buffer"), and it would
+be captured by `script`, `tmux` logging, or a terminal recorder if one is
+running. Nothing is written to disk by `kvx` itself.
+
+Returning from `p` re-masks the value in the detail pane.
+
 ## Clipboard
 
 Copying uses the OSC 52 escape sequence, so your terminal emulator does the

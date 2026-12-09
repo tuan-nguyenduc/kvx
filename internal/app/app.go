@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
+
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
@@ -32,6 +34,9 @@ type Options struct {
 	// ClipboardClearAfter is how long a copied value stays in the clipboard.
 	// Zero disables clearing.
 	ClipboardClearAfter time.Duration
+	// TermProgram is $TERM_PROGRAM, used to warn when this terminal is known
+	// not to support the OSC 52 copy sequence.
+	TermProgram string
 }
 
 type screen int
@@ -116,10 +121,15 @@ type Model struct {
 	narrow                   bool
 	showHelp                 bool
 
-	log      *Logger
-	diag     *azure.Diagnosis
-	notice   string
-	noticeAt time.Time
+	log *Logger
+	// pending is why the in-flight value is being fetched.
+	pending fetchIntent
+	// clipboardWarn explains why `c` cannot work here, or is empty.
+	clipboardWarn string
+	diag          *azure.Diagnosis
+	notice        string
+	noticeAt      time.Time
+	noticeWarn    bool
 
 	quitting bool
 }
@@ -158,6 +168,7 @@ func New(o Options) Model {
 		help:             help.New(),
 		spinner:          sp,
 		log:              NewLogger(o.Log),
+		clipboardWarn:    clipboardWarning(o.TermProgram),
 		// Init always starts a subscription load, and Init cannot mutate the
 		// model (it returns only a Cmd), so the first load is counted here.
 		loading: 1,
@@ -216,12 +227,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.secrets = msg.secrets
 		m.setSecretItems()
+		if m.focus == paneSecrets || m.focus == paneDetail {
+			// The list is already focused: show whatever it highlights.
+			m.showSelectedSecret()
+		}
 		if m.wantSecret != "" {
 			// Arrived here from a search result: land on that secret.
 			m.secretList.SelectName(m.wantSecret)
 			m.wantSecret = ""
 			m.showSelectedSecret()
 		}
+		return m, nil
+
+	case rawValueDoneMsg:
+		// Back from the raw dump: re-mask and show the panes again.
+		m.detail.Mask()
+		m.mode = modeBrowse
+		m.layout()
 		return m, nil
 
 	case vaultSearchedMsg:
@@ -237,7 +259,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.detail.SetValue(msg.value)
-		m.detail.ToggleReveal()
+		switch m.pending {
+		case fetchReveal:
+			m.revealValue()
+		case fetchWide:
+			m.mode = modeValue
+			m.layout()
+		case fetchCopy, fetchNone:
+			// Hold it masked: the user asked to copy, not to display.
+		case fetchPrint:
+			m.pending = fetchNone
+			return m, m.printValue()
+		}
+		m.pending = fetchNone
 		return m, nil
 
 	case versionsLoadedMsg:
@@ -270,7 +304,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case noticeMsg:
-		m.notice, m.noticeAt = msg.text, msg.at
+		m.notice, m.noticeAt, m.noticeWarn = msg.text, msg.at, msg.warn
 		return m, nil
 
 	case expireNoticeMsg:
@@ -476,12 +510,51 @@ func (m *Model) showSelectedSecret() {
 	}
 }
 
+// fetchIntent records why a value is being loaded, so the arrival can do what
+// the keypress meant: reveal it, show it full width, or just hold it for a
+// copy without putting it on screen.
+type fetchIntent int
+
+const (
+	fetchNone fetchIntent = iota
+	fetchReveal
+	fetchWide
+	fetchCopy
+	fetchPrint
+)
+
 // fetchValue loads the selected secret's value if it is not held already.
-func (m *Model) fetchValue() tea.Cmd {
+func (m *Model) fetchValue(why fetchIntent) tea.Cmd {
 	if m.detail.Empty() || m.detail.HasValue() {
 		return nil
 	}
+	m.pending = why
 	m.detail.SetLoading(true)
 	m.loading++
 	return m.loadSecretValue(m.vault.URI, m.detail.Meta().Name, m.detail.Meta().Version)
+}
+
+// valueFitsDetailPane reports whether the held value renders on a single line
+// inside the detail pane. The pane shows the value in a labelled column, so
+// the usable width is the pane minus that label.
+func (m Model) valueFitsDetailPane() bool {
+	value, ok := m.detail.Value()
+	if !ok {
+		return true
+	}
+	usable := m.detailW - borderW - padW - detailLabelW
+	return usable > 0 && lipgloss.Width(value) <= usable
+}
+
+// revealValue shows the value where it can be selected cleanly: in the detail
+// pane when it fits on one line, full width when it does not. A wrapped value
+// cannot be copied by hand, so it is never shown wrapped.
+func (m *Model) revealValue() {
+	if m.valueFitsDetailPane() {
+		m.detail.ToggleReveal()
+		return
+	}
+	m.detail.Mask()
+	m.mode = modeValue
+	m.layout()
 }

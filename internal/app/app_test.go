@@ -110,6 +110,7 @@ func TestValueClearedWhenLeavingSecret(t *testing.T) {
 	d.key("tab")
 	d.key("v")
 	d.assertContains("fake-dev-pw")
+	d.key("esc") // leave the full-width value view
 
 	// Move back to the list and select a different secret.
 	d.key("tab") // detail -> vaults (wraps)
@@ -126,6 +127,7 @@ func TestSwitchingVaultClearsValue(t *testing.T) {
 	d.key("tab")
 	d.key("v")
 	d.assertContains("fake-dev-pw")
+	d.key("esc") // leave the full-width value view
 
 	d.key("tab") // back to vaults
 	d.key("down")
@@ -326,6 +328,7 @@ func TestSwitchSubscriptionReturnsToThePicker(t *testing.T) {
 	d := browse(t)
 	d.key("tab")
 	d.key("v")
+	d.key("esc")
 	d.key("s")
 	if d.m.screen != screenSubscriptions {
 		t.Fatal("s should return to the subscription picker")
@@ -345,6 +348,7 @@ func TestRefreshReloadsTheCurrentPane(t *testing.T) {
 	d := browse(t)
 	d.key("tab")
 	d.key("v")
+	d.key("esc")
 	d.key("r")
 	if d.m.detail.HasValue() {
 		t.Fatal("refresh must drop the held value")
@@ -391,4 +395,24 @@ func (longNameClient) ListVaults(context.Context, string) ([]azure.Vault, error)
 		})
 	}
 	return out, nil
+}
+
+func TestFocusingTheSecretListSelectsASecret(t *testing.T) {
+	d := newDriver(t, Options{Subscription: "contoso-dev", Vault: "kv-app-dev"})
+	d.key("tab") // vaults -> secrets
+
+	if d.m.detail.Empty() {
+		t.Fatal("moving into the secret list must select what it highlights")
+	}
+	// So the value keys are not silent no-ops.
+	d.key("c")
+	d.assertContains("Fetching value")
+}
+
+func TestOpeningAVaultSelectsItsFirstSecret(t *testing.T) {
+	d := newDriver(t, Options{Subscription: "contoso-dev"})
+	d.key("enter") // open kv-app-dev, focus moves to secrets
+	if d.m.detail.Empty() {
+		t.Fatalf("opening a vault should select its first secret")
+	}
 }

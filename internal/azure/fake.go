@@ -79,6 +79,10 @@ func NewFake() *Fake {
 	add(dev, "legacy-smtp-password", "fake-smtp-pw", func(s *SecretValue) { s.Expires = day(-5) })
 	add(dev, "retired-service-key", "fake-retired-key", func(s *SecretValue) { s.Enabled = false })
 	add(dev, "redis-primary-key", "fake-redis-key", nil)
+	// Longer than any terminal is wide: the worst case for copying by hand.
+	add(dev, "service-account-json", `{"type":"service_account","project_id":"example-dev","private_key_id":"0000000000000000000000000000000000000000","client_email":"etl@example-dev.iam.example.invalid","token_uri":"https://oauth2.example.invalid/token"}`, func(s *SecretValue) {
+		s.ContentType = "application/json"
+	})
 
 	data := "https://kv-data-dev.vault.azure.net/"
 	add(data, "warehouse-password", "fake-warehouse-pw", nil)
