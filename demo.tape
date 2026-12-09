@@ -5,44 +5,39 @@ Output assets/demo.gif
 
 Set Shell zsh
 Set FontSize 16
-Set Width 1200
-Set Height 640
+Set Width 1300
+Set Height 620
 Set Padding 12
 Set Theme "Catppuccin Mocha"
-Set TypingSpeed 60ms
+Set TypingSpeed 70ms
 
 Hide
 Type "clear" Enter
 Show
 
-Type "kvx --demo" Sleep 400ms Enter
+Type "kvx --demo --subscription contoso-dev" Sleep 400ms Enter
 Sleep 2s
 
-# Pick a subscription.
-Down Sleep 600ms
-Up Sleep 600ms
-Enter Sleep 1.5s
-
-# Open a vault, then move to its secrets.
-Tab Sleep 1.5s
-
-# Fuzzy-find a secret.
-Type "/" Sleep 500ms
+# Browse a vault and fuzzy-find a secret.
+Tab Sleep 1.2s
+Type "/" Sleep 400ms
 Type "dbc" Sleep 1.5s
-Enter Sleep 800ms
-Escape Sleep 800ms
+Enter Sleep 600ms
 
-# Look at the detail pane and reveal the value.
+# Reveal it, then show it full width for copying by hand.
 Tab Sleep 1s
-Type "v" Sleep 2.5s
+Type "v" Sleep 2s
+Type "V" Sleep 2.5s
+Escape Sleep 1s
 
-# Copy it to the clipboard over OSC 52.
-Type "c" Sleep 2s
-
-# Re-mask, then look at the version history.
-Type "v" Sleep 1.2s
-Type "H" Sleep 2.5s
-Down Sleep 1s
+# Find a secret across every vault in the subscription.
+Type "F" Sleep 1.5s
+Type "key" Sleep 2s
+Enter Sleep 600ms
 Enter Sleep 2.5s
+
+# Version history of the selected secret.
+Type "H" Sleep 2.5s
+Escape Sleep 800ms
 
 Type "q" Sleep 1s
