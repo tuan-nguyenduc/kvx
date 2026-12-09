@@ -37,7 +37,11 @@ func (m *Model) layout() {
 	} else {
 		// Size the vault pane to the names it actually holds: real vault
 		// names run well past the 28 columns that fit a demo fixture.
-		m.vaultW = clamp(m.widestVault(), 16, m.width/4)
+		widest := 0
+		for _, it := range m.vaultList.Items() {
+			widest = max(widest, len([]rune(it.Name))+2+borderW+padW) // cursor plus chrome
+		}
+		m.vaultW = clamp(widest, 16, m.width/4)
 		m.secretW = clamp(m.width*2/5, 24, 48)
 		m.detailW = m.width - m.vaultW - m.secretW
 	}
@@ -48,18 +52,6 @@ func (m *Model) layout() {
 	m.vaultList.SetSize(m.vaultW-borderW-padW, inner)
 	m.secretList.SetSize(m.secretW-borderW-padW, inner)
 	m.detail.SetSize(m.detailW-borderW-padW, inner)
-}
-
-// widestVault is the pane width needed to show every vault name in full,
-// including the cursor, the favourite star and the border and padding.
-func (m Model) widestVault() int {
-	widest := 0
-	for _, it := range m.vaultList.Items() {
-		if n := len([]rune(it.Name)); n > widest {
-			widest = n
-		}
-	}
-	return widest + 2 + borderW + padW // cursor "› " plus the pane chrome
 }
 
 func clamp(v, lo, hi int) int {
@@ -88,7 +80,7 @@ func (m Model) View() tea.View {
 	case m.mode == modeDialog:
 		body = m.dialogBody()
 	case m.screen == screenSubscriptions:
-		body = m.pane("Subscriptions", m.subList.View(m.theme), true, m.width)
+		body = m.pane("Subscriptions", m.subscriptionsBody(), true, m.width)
 	default:
 		body = m.mainBody()
 	}
@@ -107,7 +99,7 @@ func (m Model) view(content string) tea.View {
 func (m Model) mainBody() string {
 	vaults := m.pane(
 		fmt.Sprintf("Vaults (%d)", m.vaultList.Total()),
-		m.vaultList.View(m.theme),
+		m.vaultsBody(),
 		m.focus == paneVaults,
 		m.vaultW,
 	)
@@ -167,6 +159,23 @@ func (m Model) wideValueBody() string {
 func (m Model) dialogBody() string {
 	box := m.dialog.View(m.theme)
 	return lipgloss.Place(m.width, m.paneHeight(), lipgloss.Center, lipgloss.Center, box)
+}
+
+// vaultsBody shows a spinner while the vault list is still loading.
+func (m Model) vaultsBody() string {
+	if m.loading > 0 && m.vaultList.Total() == 0 {
+		return m.spinner.View() + " loading…"
+	}
+	return m.vaultList.View(m.theme)
+}
+
+// subscriptionsBody shows a spinner while the first call is in flight, so
+// startup is not a blank box that suddenly fills.
+func (m Model) subscriptionsBody() string {
+	if m.loading > 0 && m.subList.Total() == 0 {
+		return m.spinner.View() + " loading subscriptions…"
+	}
+	return m.subList.View(m.theme)
 }
 
 func (m Model) secretsBody() string {

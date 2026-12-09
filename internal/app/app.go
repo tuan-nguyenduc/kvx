@@ -146,12 +146,15 @@ func New(o Options) Model {
 		help:             help.New(),
 		spinner:          sp,
 		log:              NewLogger(o.Log),
+		// Init always starts a subscription load, and Init cannot mutate the
+		// model (it returns only a Cmd), so the first load is counted here.
+		loading: 1,
 	}
 }
 
-// Init starts the first load.
+// Init starts the first load. It cannot change the model, so the in-flight
+// count for this load is set in New.
 func (m Model) Init() tea.Cmd {
-	m.loading++
 	return tea.Batch(m.spinner.Tick, tea.RequestBackgroundColor, m.loadSubscriptions())
 }
 
