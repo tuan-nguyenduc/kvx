@@ -98,7 +98,15 @@ install -m 0755 "$tmp/kvx" "$bindir/kvx" 2>/dev/null ||
 
 echo "Installed $("$bindir/kvx" version) to $bindir/kvx"
 case ":$PATH:" in
-*":$bindir:"*) ;;
-*) echo "Note: $bindir is not on your PATH." ;;
+*":$bindir:"*)
+	echo "Try: kvx --demo"
+	;;
+*)
+	echo
+	echo "$bindir is not on your PATH yet. Either run it directly:"
+	echo "    $bindir/kvx --demo"
+	echo "or add it to this shell and future ones:"
+	echo "    export PATH=\"$bindir:\$PATH\""
+	echo "    echo 'export PATH=\"$bindir:\$PATH\"' >> ~/.bashrc"
+	;;
 esac
-echo "Try: kvx --demo"
