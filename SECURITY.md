@@ -16,7 +16,9 @@ forget it. These are the rules it follows, and the tests that hold it to them.
   value itself is only fetched when you press `v` or `c` on that secret.
 - **Never logged.** No value appears in a log line, an error message, a panic
   or a test fixture. `--debug` records message types and counts, and marks a
-  fetched value as `(redacted)`.
+  fetched value as `(redacted)`. It writes to a file (`$TMPDIR/kvx-debug.log`
+  by default, or `--log-file`), never to the terminal — so debug output cannot
+  end up in a scrollback buffer someone else reads over your shoulder.
 
 Two tests enforce this rather than trusting the code:
 

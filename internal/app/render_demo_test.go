@@ -43,3 +43,11 @@ func TestRenderSearchPartial(t *testing.T) {
 	})
 	t.Log("\n" + d.m.View().Content)
 }
+
+func TestRenderHistory(t *testing.T) {
+	if os.Getenv("KVX_SHOW") == "" {
+		t.Skip("set KVX_SHOW=1")
+	}
+	d := openHistory(t)
+	t.Log("\n" + d.m.View().Content)
+}

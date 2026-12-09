@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -55,8 +56,8 @@ func newRootCmd() *cobra.Command {
 	pf.StringVar(&f.subscription, "subscription", "", "subscription ID or name")
 	pf.BoolVar(&f.allowWrite, "allow-write", false, "enable write actions (off by default)")
 	pf.BoolVar(&f.demo, "demo", false, "run against in-memory fake data")
-	pf.BoolVar(&f.debug, "debug", false, "write a redacted debug log (values are never logged)")
-	pf.StringVar(&f.logFile, "log-file", "", "write the debug log to this file instead of stderr")
+	pf.BoolVar(&f.debug, "debug", false, "write a redacted debug log to a file (values are never logged)")
+	pf.StringVar(&f.logFile, "log-file", "", "path for the debug log (default: $TMPDIR/kvx-debug.log)")
 	pf.DurationVar(&f.timeout, "timeout", 15*time.Second, "timeout for each Azure call")
 
 	root.AddCommand(newDoctorCmd(&f))
@@ -79,6 +80,25 @@ func newClient(f flags) (azure.Client, error) {
 	return azure.NewSDK()
 }
 
+// debugWriter opens the debug log. The TUI owns the terminal, so this must
+// never be stderr: a log line would be painted over the panes. It returns a
+// nil writer when --debug is off.
+func debugWriter(f flags) (io.Writer, func(), error) {
+	if !f.debug {
+		return nil, func() {}, nil
+	}
+	path := f.logFile
+	if path == "" {
+		path = filepath.Join(os.TempDir(), "kvx-debug.log")
+	}
+	fh, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) //nolint:gosec // the user chose this path
+	if err != nil {
+		return nil, func() {}, err
+	}
+	fmt.Fprintln(os.Stderr, "kvx: debug log:", path)
+	return fh, func() { _ = fh.Close() }, nil
+}
+
 func run(f flags) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -98,18 +118,11 @@ func run(f flags) error {
 	if err != nil {
 		return err
 	}
-	var logw io.Writer
-	if f.debug {
-		logw = os.Stderr
-		if f.logFile != "" {
-			fh, err := os.OpenFile(f.logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = fh.Close() }()
-			logw = fh
-		}
+	logw, closeLog, err := debugWriter(f)
+	if err != nil {
+		return err
 	}
+	defer closeLog()
 
 	m := app.New(app.Options{
 		Client:              client,

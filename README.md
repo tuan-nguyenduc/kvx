@@ -213,8 +213,9 @@ See [SECURITY.md](SECURITY.md). In short:
   you leave the secret, switch vault, refresh or quit.
 - Nothing is written to disk: no cache, no history file, no temp file.
 - Values are masked by default; revealing is an explicit keypress.
-- `--debug` output is redacted — a test drives the whole app with debug on and
-  fails if any known value reaches the log.
+- `--debug` output is redacted and goes to a file, never the terminal — a test
+  drives the whole app with debug on and fails if any known value reaches the
+  log.
 - Read-only by default. `--allow-write` enables writes, and every write shows a
   confirmation naming the vault and secret. A bare `enter` never confirms one.
 - Copying uses OSC 52; some terminals ignore it. See
@@ -227,8 +228,8 @@ See [SECURITY.md](SECURITY.md). In short:
 --subscription <id|name> preselect a subscription
 --allow-write            enable write actions
 --demo                   run against in-memory fake data
---debug                  write a redacted debug log
---log-file <path>        send that log to a file instead of stderr
+--debug                  write a redacted debug log to a file
+--log-file <path>        where that log goes (default: $TMPDIR/kvx-debug.log)
 --timeout <duration>     per-call timeout (default 15s)
 ```
 
