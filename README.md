@@ -42,6 +42,7 @@ kvx                       # launch the TUI
 kvx --demo                # explore against in-memory fake data
 kvx --vault kv-app-dev    # preselect a vault
 kvx doctor kv-app-dev     # diagnose why a vault is unreachable
+kvx expiring --days 30    # what is about to expire, across every vault
 ```
 
 `kvx doctor` is the fastest way to answer "why can't I read this vault?":
@@ -70,6 +71,7 @@ It exits non-zero if any check fails, so it works in scripts too.
 | `c` | copy the value to the clipboard |
 | `y` | copy the secret name |
 | `F` | find a secret across **every vault** in the subscription |
+| `D` | secrets still recoverable from soft delete; `enter` restores one |
 | `H` | version history; `enter` views an older version |
 | `n` | new secret (needs `--allow-write`) |
 | `e` | set a new value (needs `--allow-write`) |
@@ -193,6 +195,33 @@ Only names and metadata are read; a search never fetches a value. Vaults your
 identity cannot list are counted in the pane title, so a missing role shows up
 as a number rather than an empty result.
 
+## What is about to expire
+
+```sh
+kvx expiring --days 30
+```
+
+```
+WHEN     SECRET                VAULT       SUBSCRIPTION
+EXPIRED  legacy-smtp-password  kv-app-dev  contoso-dev
+in 11d   api-gateway-token     kv-app-dev  contoso-dev
+
+2 secret(s) expiring within 15 days, 4 vaults scanned.
+```
+
+It sweeps every vault in every visible subscription (narrow it with
+`--subscription`), soonest first, already-expired secrets first of all. Vaults
+it cannot read are listed rather than silently skipped, so an empty result
+means "nothing expiring", not "nothing readable". It exits non-zero when
+anything matches, so it can gate a pipeline.
+
+## Deleted secrets
+
+Key Vault soft-deletes by default, so a secret someone removed is usually
+still recoverable. Press **`D`** in a vault to list what is recoverable and how
+long is left before each is purged. `enter` restores one — with `--allow-write`
+and a confirmation, like every other write.
+
 ## Required Azure roles
 
 | To | Role |
@@ -265,14 +294,26 @@ make lint     # golangci-lint
 make demo     # re-record assets/demo.gif (needs vhs, ttyd, ffmpeg)
 ```
 
+Everything above runs against the in-memory fake. To exercise the real Azure
+SDK path against a vault you own:
+
+```sh
+az login
+make test-integration KVX_IT_VAULT=kv-app-dev
+```
+
+Those tests are behind the `integration` build tag and never run in CI. They
+are read-only unless `KVX_IT_ALLOW_WRITE=1`, and then they only create secrets
+named `kvx-it-*`.
+
 To check the release build without publishing anything:
 
 ```sh
 goreleaser release --snapshot --clean
 ```
 
-No test touches real Azure: `internal/azure/fake.go` backs both the tests and
-`--demo`.
+No test in the default build touches real Azure: `internal/azure/fake.go` backs
+both the tests and `--demo`.
 
 ## License
 

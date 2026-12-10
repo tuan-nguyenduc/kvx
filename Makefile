@@ -5,7 +5,7 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
 
-.PHONY: build run test lint demo clean
+.PHONY: build run test test-integration lint demo clean
 
 build:
 	CGO_ENABLED=0 go build -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/kvx
@@ -15,6 +15,11 @@ run: build
 
 test:
 	go test -race ./...
+
+# Talks to real Azure. Needs `az login` and a vault you own:
+#   make test-integration KVX_IT_VAULT=kv-app-dev
+test-integration:
+	go test -tags integration -v -count=1 ./internal/azure/ -run Integration
 
 lint:
 	golangci-lint run

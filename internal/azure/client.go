@@ -42,6 +42,14 @@ type SecretValue struct {
 	Value string
 }
 
+// DeletedSecret is a secret in the soft-delete state: still recoverable
+// until its purge date.
+type DeletedSecret struct {
+	SecretMeta
+	Deleted        *time.Time
+	ScheduledPurge *time.Time
+}
+
 // SetOptions are the optional properties of a newly set secret value.
 type SetOptions struct {
 	ContentType string
@@ -72,6 +80,11 @@ type SecretStore interface {
 	ListVersions(ctx context.Context, vaultURI, name string) ([]SecretMeta, error)
 	SetSecret(ctx context.Context, vaultURI, name, value string, opts SetOptions) (SecretMeta, error)
 	UpdateSecretProperties(ctx context.Context, vaultURI, name, version string, p PropsUpdate) error
+
+	// ListDeletedSecrets returns secrets still recoverable from soft delete.
+	ListDeletedSecrets(ctx context.Context, vaultURI string) ([]DeletedSecret, error)
+	// RecoverDeletedSecret restores a soft-deleted secret.
+	RecoverDeletedSecret(ctx context.Context, vaultURI, name string) error
 }
 
 // Client is everything the UI needs from Azure.

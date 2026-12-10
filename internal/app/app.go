@@ -59,6 +59,8 @@ const (
 	modeValue
 	// modeSearch lists secrets from every vault in the subscription at once.
 	modeSearch
+	// modeDeleted lists secrets still recoverable from soft delete.
+	modeDeleted
 )
 
 type pane int
@@ -97,11 +99,13 @@ type Model struct {
 	secretList  ui.List
 	versionList ui.List
 	searchList  ui.List
+	deletedList ui.List
 	detail      ui.Detail
 	dialog      ui.Dialog
 	flow        *writeFlow
 	versions    []azure.SecretMeta
 	searchHits  []searchHit
+	deleted     []azure.DeletedSecret
 	// searchUnreadable counts vaults that refused a list call during the
 	// last search, shown in the pane title rather than a passing notice.
 	searchUnreadable int
@@ -163,6 +167,7 @@ func New(o Options) Model {
 		secretList:       ui.NewList("Secrets", true),
 		versionList:      ui.NewList("Versions", false),
 		searchList:       ui.NewList("All secrets", true),
+		deletedList:      ui.NewList("Deleted", true),
 		theme:            ui.NewTheme(true),
 		keys:             DefaultKeyMap(),
 		help:             help.New(),
@@ -236,6 +241,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.secretList.SelectName(m.wantSecret)
 			m.wantSecret = ""
 			m.showSelectedSecret()
+		}
+		return m, nil
+
+	case deletedLoadedMsg:
+		m.loading--
+		if msg.vaultURI != m.vault.URI {
+			return m, nil
+		}
+		m.deleted = msg.deleted
+		m.setDeletedItems()
+		m.mode = modeDeleted
+		m.layout()
+		if len(m.deleted) == 0 {
+			m.mode = modeBrowse
+			return m, notice("Nothing is recoverable in " + m.vault.Name + ".")
 		}
 		return m, nil
 

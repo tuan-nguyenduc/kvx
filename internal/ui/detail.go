@@ -194,6 +194,12 @@ func ExpiryNote(m azure.SecretMeta) string {
 
 func ago(t time.Time) string { return humanDuration(time.Since(t)) + " ago" }
 
+// Ago renders how long ago t was, for lists outside this package.
+func Ago(t time.Time) string { return ago(t) }
+
+// Until renders how far away t is.
+func Until(t time.Time) string { return humanDuration(time.Until(t)) }
+
 func humanDuration(d time.Duration) string {
 	if d < 0 {
 		d = -d

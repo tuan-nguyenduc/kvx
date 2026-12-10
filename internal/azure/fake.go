@@ -14,10 +14,11 @@ import (
 type Fake struct {
 	mu      sync.Mutex
 	subs    []Subscription
-	vaults  map[string][]Vault       // subscription ID -> vaults
-	secrets map[string][]SecretValue // vault URI -> versions, newest last
-	Latency time.Duration            // optional artificial delay
-	Err     error                    // if set, every call returns it
+	vaults  map[string][]Vault         // subscription ID -> vaults
+	secrets map[string][]SecretValue   // vault URI -> versions, newest last
+	deleted map[string][]DeletedSecret // vault URI -> soft-deleted secrets
+	Latency time.Duration              // optional artificial delay
+	Err     error                      // if set, every call returns it
 }
 
 var _ Client = (*Fake)(nil)
@@ -39,6 +40,7 @@ func NewFake() *Fake {
 		},
 		vaults:  map[string][]Vault{},
 		secrets: map[string][]SecretValue{},
+		deleted: map[string][]DeletedSecret{},
 	}
 	f.vaults["00000000-0000-0000-0000-000000000001"] = []Vault{
 		{Name: "kv-app-dev", ResourceGroup: "rg-app-dev", URI: "https://kv-app-dev.vault.azure.net/", Location: "westeurope", PublicNetworkAccess: "Enabled"},
@@ -93,6 +95,15 @@ func NewFake() *Fake {
 	add(stg, "db-connection-string", "Server=db-stg.example.invalid;Database=app;User Id=app;Password=fake-stg-pw;", nil)
 	add(stg, "signing-certificate-password", "fake-cert-pw", nil)
 	add(stg, "feature-flag-api-key", "fake-flag-key", nil)
+
+	// A soft-deleted secret, so the recovery path has something to show.
+	gone := time.Now().AddDate(0, 0, -3)
+	purge := time.Now().AddDate(0, 0, 87)
+	f.deleted[dev] = []DeletedSecret{{
+		SecretMeta:     SecretMeta{Name: "old-api-key", Version: "deadbeef", Enabled: true, Updated: day(-120)},
+		Deleted:        &gone,
+		ScheduledPurge: &purge,
+	}}
 
 	shared := "https://kv-shared.vault.azure.net/"
 	add(shared, "github-actions-pat", "fake-pat", func(s *SecretValue) { s.Expires = day(20) })
@@ -237,6 +248,41 @@ func (f *Fake) UpdateSecretProperties(ctx context.Context, vaultURI, name, versi
 		if p.Expires != nil {
 			f.secrets[vaultURI][i].Expires = p.Expires
 		}
+		return nil
+	}
+	return ErrNotFound
+}
+
+// ListDeletedSecrets implements Client.
+func (f *Fake) ListDeletedSecrets(ctx context.Context, vaultURI string) ([]DeletedSecret, error) {
+	if err := f.begin(ctx); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]DeletedSecret(nil), f.deleted[vaultURI]...), nil
+}
+
+// RecoverDeletedSecret implements Client by moving the secret back into the
+// live set.
+func (f *Fake) RecoverDeletedSecret(ctx context.Context, vaultURI, name string) error {
+	if err := f.begin(ctx); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, d := range f.deleted[vaultURI] {
+		if d.Name != name {
+			continue
+		}
+		f.deleted[vaultURI] = append(f.deleted[vaultURI][:i], f.deleted[vaultURI][i+1:]...)
+		now := time.Now()
+		meta := d.SecretMeta
+		meta.Updated = &now
+		f.secrets[vaultURI] = append(f.secrets[vaultURI], SecretValue{
+			SecretMeta: meta,
+			Value:      "fake-recovered-value",
+		})
 		return nil
 	}
 	return ErrNotFound

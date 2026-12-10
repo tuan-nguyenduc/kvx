@@ -38,6 +38,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleSearchKey(msg)
 	}
 
+	if m.mode == modeDeleted {
+		return m.handleDeletedKey(msg)
+	}
+
 	if m.mode == modeValue {
 		// p prints the value to the terminal instead of leaving: for a value
 		// wider than the screen it is the only way to copy it by hand.
@@ -195,6 +199,14 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.beginSearch()
+
+	case key.Matches(msg, m.keys.Deleted):
+		if m.vault.URI == "" {
+			return m, notice("Pick a vault first.")
+		}
+		m.deletedList.Reset()
+		m.loading++
+		return m, m.loadDeleted(m.vault.URI)
 
 	case key.Matches(msg, m.keys.History):
 		if m.detail.Empty() {

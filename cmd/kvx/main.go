@@ -61,6 +61,7 @@ func newRootCmd() *cobra.Command {
 	pf.DurationVar(&f.timeout, "timeout", 15*time.Second, "timeout for each Azure call")
 
 	root.AddCommand(newDoctorCmd(&f))
+	root.AddCommand(newExpiringCmd(&f))
 	root.AddCommand(&cobra.Command{
 		Use:   "version",
 		Short: "Print the kvx version",

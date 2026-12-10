@@ -15,9 +15,10 @@ import (
 type writeKind int
 
 const (
-	writeNew    writeKind = iota // create a secret: name, value, confirm
-	writeEdit                    // set a new value on an existing secret
-	writeToggle                  // enable or disable a version
+	writeNew     writeKind = iota // create a secret: name, value, confirm
+	writeEdit                     // set a new value on an existing secret
+	writeToggle                   // enable or disable a version
+	writeRecover                  // restore a soft-deleted secret
 )
 
 // writeStep is where a flow has got to.
@@ -159,6 +160,10 @@ func (m Model) advanceWrite() (tea.Model, tea.Cmd) {
 // performWrite runs the confirmed change against Azure.
 func (m Model) performWrite(f writeFlow) tea.Cmd {
 	vaultURI, vaultName := m.vault.URI, m.vault.Name
+
+	if f.kind == writeRecover {
+		return m.recoverSelected(f.name)
+	}
 
 	if f.kind == writeToggle {
 		enable := f.enable

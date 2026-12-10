@@ -51,6 +51,7 @@ func (m *Model) layout() {
 	m.dialog.SetWidth(min(max(m.width-20, 32), 70))
 	m.versionList.SetSize(m.detailW-borderW-padW, inner)
 	m.searchList.SetSize(m.width-borderW-padW, inner)
+	m.deletedList.SetSize(m.width-borderW-padW, inner)
 	m.subList.SetSize(m.width-borderW-padW, inner)
 	m.vaultList.SetSize(m.vaultW-borderW-padW, inner)
 	m.secretList.SetSize(m.secretW-borderW-padW, inner)
@@ -80,6 +81,11 @@ func (m Model) View() tea.View {
 	switch {
 	case m.mode == modeSearch:
 		body = m.pane(m.searchTitle(), m.searchBody(), true, m.width)
+	case m.mode == modeDeleted:
+		body = m.pane(
+			fmt.Sprintf("Recoverable in %s (%d)", m.vault.Name, m.deletedList.Total()),
+			m.deletedList.View(m.theme), true, m.width,
+		)
 	case m.mode == modeValue:
 		body = m.wideValueBody()
 	case m.mode == modeDialog:
@@ -299,6 +305,9 @@ func (m Model) helpLine() string {
 	}
 	if m.mode == modeSearch {
 		return m.theme.Subtle.Render("type to filter  ↑↓ move  enter open secret  esc back")
+	}
+	if m.mode == modeDeleted {
+		return m.theme.Subtle.Render("↑↓ move  enter recover  D/esc back  q quit")
 	}
 	if m.mode == modeDialog || m.mode == modeValue {
 		return ""

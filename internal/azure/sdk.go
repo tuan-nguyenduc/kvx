@@ -285,3 +285,46 @@ func refTags(t map[string]string) map[string]*string {
 	}
 	return out
 }
+
+// ListDeletedSecrets implements Client.
+func (s *SDK) ListDeletedSecrets(ctx context.Context, vaultURI string) ([]DeletedSecret, error) {
+	c, err := s.secretClient(vaultURI)
+	if err != nil {
+		return nil, err
+	}
+	var out []DeletedSecret
+	pager := c.NewListDeletedSecretPropertiesPager(nil)
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range page.Value {
+			if p == nil {
+				continue
+			}
+			d := DeletedSecret{
+				SecretMeta:     SecretMeta{ContentType: deref(p.ContentType), Tags: derefTags(p.Tags), Enabled: true},
+				Deleted:        p.DeletedDate,
+				ScheduledPurge: p.ScheduledPurgeDate,
+			}
+			if p.ID != nil {
+				d.Name = p.ID.Name()
+				d.Version = p.ID.Version()
+			}
+			applyAttributes(&d.SecretMeta, p.Attributes)
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// RecoverDeletedSecret implements Client.
+func (s *SDK) RecoverDeletedSecret(ctx context.Context, vaultURI, name string) error {
+	c, err := s.secretClient(vaultURI)
+	if err != nil {
+		return err
+	}
+	_, err = c.RecoverDeletedSecret(ctx, name, nil)
+	return err
+}
