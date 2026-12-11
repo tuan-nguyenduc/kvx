@@ -8,6 +8,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/tuan-nguyenduc/kvx/internal/ui"
+
 	"github.com/tuan-nguyenduc/kvx/internal/azure"
 
 	"github.com/tuan-nguyenduc/kvx/internal/version"
@@ -154,19 +156,27 @@ func (m Model) wideValueBody() string {
 		return m.theme.Dim.Render("No value loaded.")
 	}
 
-	head := m.theme.PaneTitle.Render(meta.Name) +
-		m.theme.Dim.Render("  version "+shortVersion(meta.Version)+"  ·  vault "+m.vault.Name)
+	head := m.theme.PaneTitle.Render(ui.Sanitize(meta.Name)) +
+		m.theme.Dim.Render("  version "+shortVersion(meta.Version)+"  ·  vault "+ui.Sanitize(m.vault.Name))
+	// Never write a value to the terminal unescaped: an escape sequence in it
+	// would be a command, not text. Escaping can make it longer, so measure
+	// the escaped form when deciding whether it still wraps.
+	safe := ui.Sanitize(value)
+
 	// p only earns a mention when the value still wraps here: below that it
 	// is noise, and a wrapped value is the only case selection cannot handle.
 	hintText := "Select the value to copy it · any key returns"
-	if m.width > 0 && lipgloss.Width(value) > m.width {
+	switch {
+	case ui.HasControl(value):
+		hintText = "Contains control characters, shown escaped — what you select is not the stored value"
+	case m.width > 0 && lipgloss.Width(safe) > m.width:
 		hintText = "Too wide to show on one line · p prints it unwrapped so it can be copied · any key returns"
 	}
 	hint := m.theme.Dim.Render(hintText)
 
-	body := value
+	body := safe
 	if m.width > 0 {
-		body = lipgloss.NewStyle().Width(m.width).Render(value)
+		body = lipgloss.NewStyle().Width(m.width).Render(safe)
 	}
 	lines := []string{head, "", body, "", hint}
 	return lipgloss.NewStyle().Height(m.paneHeight()).Render(strings.Join(lines, "\n"))

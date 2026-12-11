@@ -36,6 +36,19 @@ else
 	die "curl or wget is required"
 fi
 
+# resolve_latest reads the tag from the Location header of the redirect at
+# /releases/latest, which is not rate limited.
+resolve_latest() {
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSLI -o /dev/null -w '%{url_effective}' \
+			"https://github.com/$REPO/releases/latest" 2>/dev/null | sed -n 's|.*/tag/||p'
+	else
+		wget -q --server-response --max-redirect=5 -O /dev/null \
+			"https://github.com/$REPO/releases/latest" 2>&1 |
+			sed -n 's|.*Location:.*/tag/\([^ ]*\).*|\1|p' | tail -n 1
+	fi
+}
+
 case "$(uname -s)" in
 Linux) os=linux ;;
 Darwin) os=darwin ;;
@@ -49,9 +62,13 @@ arm64 | aarch64) arch=arm64 ;;
 esac
 
 if [ "$VERSION" = latest ]; then
-	VERSION=$(fetch_stdout "https://api.github.com/repos/$REPO/releases/latest" |
-		sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
-	[ -n "$VERSION" ] || die "could not determine the latest version"
+	# Follow the /releases/latest redirect rather than calling the API: the
+	# API allows only 60 unauthenticated requests an hour per IP, which a
+	# jump host behind a shared NAT can exhaust.
+	VERSION=$(resolve_latest)
+	[ -n "$VERSION" ] || die "could not determine the latest version.
+Set KVX_VERSION to install a specific one, for example:
+  KVX_VERSION=v0.4.0 sh install.sh"
 fi
 num=${VERSION#v}
 
@@ -81,6 +98,19 @@ fi
   actual   $actual
 Refusing to install."
 echo "Checksum verified."
+
+# Provenance says the archive was built by the project's release workflow,
+# which a checksum alone cannot: whoever can replace the release can replace
+# checksums.txt too. Verified only when the GitHub CLI is present, since a
+# jump host usually has neither gh nor cosign.
+if command -v gh >/dev/null 2>&1; then
+	if gh attestation verify "$tmp/$archive" --repo "$REPO" >/dev/null 2>&1; then
+		echo "Provenance verified (built by $REPO's release workflow)."
+	else
+		echo "Note: could not verify provenance with gh. The checksum matched;" >&2
+		echo "      run 'gh attestation verify <file> --repo $REPO' yourself to check." >&2
+	fi
+fi
 
 tar -xzf "$tmp/$archive" -C "$tmp" kvx || die "could not extract kvx from $archive"
 

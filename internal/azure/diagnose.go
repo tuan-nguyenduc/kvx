@@ -78,6 +78,22 @@ func VaultHost(vaultURI string) string {
 	return u.Hostname()
 }
 
+// cgnat is RFC 6598 shared address space. Azure VNets use it routinely — AKS
+// node pools and large address plans both land here — so treating it as
+// public would call a perfectly normal private endpoint "public".
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// looksInternal reports whether an address is one a VNet plausibly uses.
+//
+// It is a heuristic and deliberately errs towards "internal": a VNet may be
+// built on any address space at all, including public ranges, so a false
+// "this is public" would accuse a correct setup of being broken.
+func looksInternal(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
+		ip.IsUnspecified() || cgnat.Contains(ip)
+}
+
 // publicIP reports whether the host resolves and, if so, whether any address
 // is a public one. A resolution failure returns (false, err).
 func (c *Classifier) publicIP(ctx context.Context, host string) (public bool, err error) {
@@ -94,8 +110,7 @@ func (c *Classifier) publicIP(ctx context.Context, host string) (public bool, er
 		if !ok {
 			continue
 		}
-		ip = ip.Unmap()
-		if !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
+		if !looksInternal(ip) {
 			return true, nil
 		}
 	}
@@ -177,8 +192,8 @@ func (c *Classifier) privateEndpointDiagnosis(ctx context.Context, host string, 
 	if public {
 		return &Diagnosis{
 			Class:   ErrPrivateEndpoint,
-			Message: fmt.Sprintf("`%s` resolves to a public IP from this machine, but the vault only accepts private traffic.", host),
-			Hint:    "Are you inside the VNet? Check that the private DNS zone `privatelink.vaultcore.azure.net` is linked to this VNet.",
+			Message: fmt.Sprintf("`%s` resolves to an address outside the usual private ranges, and the vault only accepts private traffic.", host),
+			Hint:    "Most likely you are outside the VNet: check that `privatelink.vaultcore.azure.net` is linked to it. If your VNet uses public address space, this reading can be wrong — `kvx doctor` shows the address.",
 			Raw:     err,
 		}
 	}

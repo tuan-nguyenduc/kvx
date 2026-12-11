@@ -8,8 +8,19 @@ forget it. These are the rules it follows, and the tests that hold it to them.
 - **Memory only.** A value exists only in the detail view's model. Nothing is
   cached, and nothing is written to disk: no cache file, no history file, no
   temp file, no shell history.
-- **Cleared on the way out.** The value is wiped when you select another
-  secret, switch vault, switch subscription, refresh, cancel a write, or quit.
+- **Dereferenced on the way out.** `kvx` drops its reference to the value when
+  you select another secret, switch vault, switch subscription, refresh,
+  cancel a write, or quit — so it stops being displayable or copyable.
+
+  It is *not* erased from memory, and this page will not pretend otherwise.
+  Go strings are immutable, so assigning `""` only drops the reference: the
+  bytes stay on the heap until the garbage collector reclaims them, and the
+  collector may have copied them elsewhere first. The Azure SDK also holds the
+  response body it parsed the value out of. Overwriting a Go string in place is
+  not possible, so a promise to "wipe" it would be false. If your threat model
+  includes an attacker who can read this process's memory or a core dump,
+  treat every value fetched during the session as present until the process
+  exits.
 - **Masked by default.** Revealing a value takes an explicit `v`; navigating
   away re-masks it.
 - **Fetched only when asked.** Browsing a vault lists names and metadata. The
@@ -48,6 +59,25 @@ the UI stays responsive. They are not persisted either.
 `TestEditRequiresConfirmation`, `TestEnterAloneDoesNotConfirmAWrite` and
 `TestWriteKeysDoNothingWithoutAllowWrite` assert that **zero** calls reach
 Azure on every refusal path.
+
+## Hostile values
+
+Anyone who can write to a vault controls the bytes `kvx` displays. A value, a
+tag or a content type can contain terminal escape sequences, and a terminal
+treats those as commands: OSC 52 sets the clipboard, other sequences change
+the window title or paint over the screen. Showing a secret must never execute
+one.
+
+So every byte that comes from a vault is escaped before it reaches the
+terminal — in the panes, in the full-width view, and in the `p` dump. A value
+holding control characters is rendered with `\x1b`-style escapes and flagged
+as such, so what you see is text, never instructions.
+
+The clipboard is the exception, deliberately: OSC 52 carries a base64 payload,
+so an escape sequence inside a value cannot break out of it, and sanitising
+there would hand you a corrupted secret. `c` copies the stored bytes exactly.
+`p` is the one display path that cannot be byte-exact for such a value, and it
+says so when that happens.
 
 ## Printing a value (`p`)
 
@@ -103,8 +133,26 @@ private address from the machine you are on.
 
 Release binaries are built by GoReleaser in GitHub Actions from a tagged
 commit, statically linked with `CGO_ENABLED=0`, and published with a
-`checksums.txt`. `install.sh` verifies that checksum and refuses to install on
-a mismatch.
+`checksums.txt`.
+
+`install.sh` verifies that checksum and refuses to install on a mismatch. A
+checksum published beside the archive only proves the download was not
+corrupted in transit: anyone who could replace the release could replace the
+checksums with it. So each release also carries a **GitHub build provenance
+attestation**, which binds every archive to the workflow run, the commit and
+the runner that produced it:
+
+```sh
+gh attestation verify kvx_0.4.0_linux_amd64.tar.gz --repo tuan-nguyenduc/kvx
+```
+
+`install.sh` runs that check automatically when the GitHub CLI is available,
+and says so when it cannot — a jump host usually has neither `gh` nor
+`cosign`, and failing the install there would help nobody.
+
+Workflow actions are pinned to commit SHAs rather than tags, since a tag can
+be moved to point at different code, and both workflows run with the least
+permissions they need.
 
 ## Reporting a vulnerability
 

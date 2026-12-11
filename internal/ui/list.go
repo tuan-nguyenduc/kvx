@@ -337,16 +337,19 @@ func (l List) renderRow(t Theme, idx int, selected bool) string {
 		}
 	}
 
-	name := Highlight(item.Name, m.Positions, func(s string) string { return t.Match.Render(s) })
-	if len(m.Positions) == 0 {
-		name = style.Render(item.Name)
+	safe := Sanitize(item.Name)
+	name := Highlight(safe, m.Positions, func(s string) string { return t.Match.Render(s) })
+	if len(m.Positions) == 0 || safe != item.Name {
+		// Highlight positions index the raw name; drop them if escaping moved
+		// the characters around.
+		name = style.Render(safe)
 	}
 
 	// The note is the first thing to go when space is tight: a half-written
 	// note reads worse than none at all.
 	line := cursor + name
-	if item.Note != "" && lipgloss.Width(line)+1+len([]rune(item.Note)) <= l.width {
-		line += " " + t.Dim.Render(item.Note)
+	if note := Sanitize(item.Note); note != "" && lipgloss.Width(line)+1+len([]rune(note)) <= l.width {
+		line += " " + t.Dim.Render(note)
 	}
 	return truncate(line, l.width)
 }

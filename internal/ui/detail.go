@@ -85,7 +85,7 @@ func (d Detail) View(t Theme, spinner string) string {
 		return t.Dim.Render("No secret selected.")
 	}
 
-	rows := [][2]string{{"name", d.meta.Name}}
+	rows := [][2]string{{"name", Sanitize(d.meta.Name)}}
 
 	switch {
 	case d.loading:
@@ -93,7 +93,7 @@ func (d Detail) View(t Theme, spinner string) string {
 	case !d.hasValue:
 		rows = append(rows, [2]string{"value", t.Dim.Render("press v to load and reveal")})
 	case d.revealed:
-		rows = append(rows, [2]string{"value", d.value})
+		rows = append(rows, [2]string{"value", Sanitize(d.value)})
 	default:
 		rows = append(rows, [2]string{"value", Mask(d.value)})
 	}
@@ -108,13 +108,19 @@ func (d Detail) View(t Theme, spinner string) string {
 		rows = append(rows, [2]string{"expires", ExpiryText(t, *d.meta.Expires)})
 	}
 	if d.meta.ContentType != "" {
-		rows = append(rows, [2]string{"type", d.meta.ContentType})
+		rows = append(rows, [2]string{"type", Sanitize(d.meta.ContentType)})
 	}
 	if !d.meta.Enabled {
 		rows = append(rows, [2]string{"status", t.Error.Render("disabled")})
 	}
 	for _, k := range sortedKeys(d.meta.Tags) {
-		rows = append(rows, [2]string{"tag " + k, d.meta.Tags[k]})
+		rows = append(rows, [2]string{"tag " + Sanitize(k), Sanitize(d.meta.Tags[k])})
+	}
+
+	// Say so when a value is not what it appears: anyone who can write to the
+	// vault could have put an escape sequence in it.
+	if d.hasValue && HasControl(d.value) {
+		rows = append(rows, [2]string{"!", t.Warn.Render("contains control characters, shown escaped")})
 	}
 
 	var b strings.Builder

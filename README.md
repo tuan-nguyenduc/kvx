@@ -20,8 +20,17 @@ curl -fsSL https://raw.githubusercontent.com/tuan-nguyenduc/kvx/main/install.sh 
 ```
 
 The script picks the right archive for your platform, **verifies its SHA-256
-against the release checksums** and refuses to install on a mismatch. Set
-`KVX_VERSION` to pin a version and `KVX_BIN_DIR` to choose where it lands.
+against the release checksums** and refuses to install on a mismatch. Where
+the GitHub CLI is present it also checks the release **provenance
+attestation**, which ties the archive to the workflow and commit that built
+it — something a checksum cannot do, since whoever can replace a release can
+replace its checksums too. Verify it yourself with:
+
+```sh
+gh attestation verify kvx_0.4.0_linux_amd64.tar.gz --repo tuan-nguyenduc/kvx
+```
+
+Set `KVX_VERSION` to pin a version and `KVX_BIN_DIR` to choose where it lands.
 
 Prefer to do it yourself? Download an archive from the
 [releases page](https://github.com/tuan-nguyenduc/kvx/releases), check it

@@ -6,6 +6,8 @@ import (
 	"io"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/tuan-nguyenduc/kvx/internal/ui"
 )
 
 // rawValue hands the terminal back to the shell for a moment and writes one
@@ -35,15 +37,21 @@ func (r *rawValue) SetStderr(io.Writer) {}
 
 // Run writes the value and waits for the user to finish selecting it.
 func (r *rawValue) Run() error {
-	if _, err := fmt.Fprintf(r.out, "\n%s\n\n", r.name); err != nil {
+	if _, err := fmt.Fprintf(r.out, "\n%s\n\n", ui.Sanitize(r.name)); err != nil {
 		return err
 	}
-	// No newline inside the value: the terminal soft-wraps it, so a mouse
-	// selection copies it as one string.
-	if _, err := io.WriteString(r.out, r.value); err != nil {
+	// Escaped, never raw: this writes straight to the terminal, so a control
+	// sequence stored in the value would be executed rather than shown.
+	safe := ui.Sanitize(r.value)
+	if _, err := io.WriteString(r.out, safe); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprint(r.out, "\n\nSelect the value above to copy it, then press Enter to return to kvx.\n"); err != nil {
+	tail := "\n\nSelect the value above to copy it, then press Enter to return to kvx.\n"
+	if safe != r.value {
+		tail = "\n\nThis value contains control characters, shown escaped above, so what\n" +
+			"you select is not byte-for-byte the stored value.\nPress Enter to return to kvx.\n"
+	}
+	if _, err := fmt.Fprint(r.out, tail); err != nil {
 		return err
 	}
 	// Wait for Enter so the value stays on screen long enough to select.

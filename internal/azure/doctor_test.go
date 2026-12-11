@@ -132,3 +132,53 @@ func TestCheckStatusString(t *testing.T) {
 		}
 	}
 }
+
+// TestDoctorTreatsCGNATAsInternal guards against a false alarm on a correct
+// setup: Azure VNets commonly use 100.64.0.0/10, which netip's IsPrivate
+// does not cover.
+func TestDoctorTreatsCGNATAsInternal(t *testing.T) {
+	for _, addr := range []string{"100.64.0.1", "100.127.255.254"} {
+		checks := runDoctor(t, NewFake(), stubResolver{addrs: ips(addr)}, "kv-app-stg")
+		c := checkByName(t, checks, "Private endpoint")
+		if c.Status != CheckPass {
+			t.Fatalf("%s is VNet address space, got %s: %s", addr, c.Status, c.Detail)
+		}
+	}
+}
+
+func TestDoctorStillFlagsGenuinelyPublicAddresses(t *testing.T) {
+	checks := runDoctor(t, NewFake(), stubResolver{addrs: ips("20.50.1.1")}, "kv-app-stg")
+	if c := checkByName(t, checks, "Private endpoint"); c.Status != CheckFail {
+		t.Fatalf("a real public address must still fail, got %s", c.Status)
+	}
+}
+
+func TestDoctorSaysWhenItCannotReadAnySubscription(t *testing.T) {
+	checks := runDoctor(t, noVaultAccess{NewFake()}, stubResolver{addrs: ips("10.0.0.1")}, "kv-app-dev")
+	c := checkByName(t, checks, "Find vault")
+	if c.Status != CheckFail {
+		t.Fatalf("got %s", c.Status)
+	}
+	if !strings.Contains(c.Detail, "subscription") || strings.Contains(c.Detail, "no vault named") {
+		t.Fatalf("a permissions problem must not read as a missing vault: %q", c.Detail)
+	}
+	if !strings.Contains(c.Hint, "Key Vault Reader") {
+		t.Fatalf("hint should name the role, got %q", c.Hint)
+	}
+}
+
+func TestDoctorStillSaysMissingWhenEverySubscriptionWasReadable(t *testing.T) {
+	checks := runDoctor(t, NewFake(), stubResolver{addrs: ips("10.0.0.1")}, "kv-typo")
+	c := checkByName(t, checks, "Find vault")
+	if !strings.Contains(c.Detail, "no vault named") {
+		t.Fatalf("with full access a missing vault is a missing vault: %q", c.Detail)
+	}
+}
+
+// noVaultAccess can see subscriptions but not their vaults, as an identity
+// without Key Vault Reader does.
+type noVaultAccess struct{ *Fake }
+
+func (noVaultAccess) ListVaults(context.Context, string) ([]Vault, error) {
+	return nil, ErrForbidden
+}
