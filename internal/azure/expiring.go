@@ -19,20 +19,33 @@ func (e Expiring) Expired() bool {
 	return e.Secret.Expires != nil && e.Secret.Expires.Before(time.Now())
 }
 
+// Unreadable is a vault the sweep could not list, with why. The reason is
+// classified from the failure rather than assumed: a vault can refuse for
+// RBAC, for network, or because its private endpoint is not reachable from
+// here, and telling someone to ask for a role they already have wastes a day.
+type Unreadable struct {
+	Vault  string
+	Reason string
+	Hint   string
+}
+
 // ExpiringReport is the result of a sweep, including the vaults that could
 // not be read so an empty list is never mistaken for "nothing expiring".
 type ExpiringReport struct {
 	Items      []Expiring
 	Scanned    int
-	Unreadable []string
+	Unreadable []Unreadable
 }
 
 // FindExpiring sweeps every vault the identity can read in the given
 // subscriptions and returns the secrets expiring within d, soonest first.
 // Secrets with no expiry date are ignored; a vault that refuses is recorded
 // rather than failing the sweep.
-func FindExpiring(ctx context.Context, c Client, subs []Subscription, d time.Duration) (ExpiringReport, error) {
+func FindExpiring(ctx context.Context, c Client, subs []Subscription, d time.Duration, class *Classifier) (ExpiringReport, error) {
 	cutoff := time.Now().Add(d)
+	if class == nil {
+		class = NewClassifier()
+	}
 
 	var rep ExpiringReport
 	var mu sync.Mutex
@@ -60,7 +73,10 @@ func FindExpiring(ctx context.Context, c Client, subs []Subscription, d time.Dur
 				defer mu.Unlock()
 				rep.Scanned++
 				if err != nil {
-					rep.Unreadable = append(rep.Unreadable, v.Name)
+					diag := class.Classify(ctx, v.URI, err)
+					rep.Unreadable = append(rep.Unreadable, Unreadable{
+						Vault: v.Name, Reason: diag.Message, Hint: diag.Hint,
+					})
 					return
 				}
 				for _, s := range secrets {
@@ -79,6 +95,8 @@ func FindExpiring(ctx context.Context, c Client, subs []Subscription, d time.Dur
 	sort.Slice(rep.Items, func(i, j int) bool {
 		return rep.Items[i].Secret.Expires.Before(*rep.Items[j].Secret.Expires)
 	})
-	sort.Strings(rep.Unreadable)
+	sort.Slice(rep.Unreadable, func(i, j int) bool {
+		return rep.Unreadable[i].Vault < rep.Unreadable[j].Vault
+	})
 	return rep, nil
 }

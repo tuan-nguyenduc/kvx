@@ -12,7 +12,7 @@ func TestFindExpiring(t *testing.T) {
 	f := NewFake()
 	subs, _ := f.ListSubscriptions(ctx)
 
-	rep, err := FindExpiring(ctx, f, subs, 30*24*time.Hour)
+	rep, err := FindExpiring(ctx, f, subs, 30*24*time.Hour, testClassifier())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,11 +49,11 @@ func TestFindExpiringWindowIsRespected(t *testing.T) {
 	f := NewFake()
 	subs, _ := f.ListSubscriptions(ctx)
 
-	narrow, err := FindExpiring(ctx, f, subs, 24*time.Hour)
+	narrow, err := FindExpiring(ctx, f, subs, 24*time.Hour, testClassifier())
 	if err != nil {
 		t.Fatal(err)
 	}
-	wide, _ := FindExpiring(ctx, f, subs, 365*24*time.Hour)
+	wide, _ := FindExpiring(ctx, f, subs, 365*24*time.Hour, testClassifier())
 	if len(narrow.Items) >= len(wide.Items) {
 		t.Fatalf("a narrower window must match fewer: %d vs %d", len(narrow.Items), len(wide.Items))
 	}
@@ -70,15 +70,24 @@ func TestFindExpiringRecordsUnreadableVaults(t *testing.T) {
 	c := partlyForbidden{Fake: NewFake()}
 	subs, _ := c.ListSubscriptions(ctx)
 
-	rep, err := FindExpiring(ctx, c, subs, 30*24*time.Hour)
+	rep, err := FindExpiring(ctx, c, subs, 30*24*time.Hour, testClassifier())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rep.Unreadable) == 0 {
 		t.Fatal("a vault that refuses must be reported, not silently dropped")
 	}
-	if !strings.Contains(strings.Join(rep.Unreadable, ","), "kv-app-dev") {
-		t.Fatalf("unreadable = %v", rep.Unreadable)
+	found := false
+	for _, u := range rep.Unreadable {
+		if u.Vault == "kv-app-dev" {
+			found = true
+			if u.Reason == "" {
+				t.Fatal("an unreadable vault must come with a reason, not just a name")
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("unreadable = %+v", rep.Unreadable)
 	}
 }
 
@@ -89,4 +98,44 @@ func (p partlyForbidden) ListSecrets(ctx context.Context, uri string) ([]SecretM
 		return nil, ErrForbidden
 	}
 	return p.Fake.ListSecrets(ctx, uri)
+}
+
+// testClassifier resolves every host to a private address so classification
+// never depends on the machine running the tests.
+func testClassifier() *Classifier {
+	return &Classifier{Resolver: stubResolver{addrs: ips("10.0.0.4")}}
+}
+
+// TestFindExpiringDistinguishesWhyAVaultFailed proves the report says what
+// actually happened rather than always blaming RBAC.
+func TestFindExpiringDistinguishesWhyAVaultFailed(t *testing.T) {
+	ctx := context.Background()
+	c := unreachableVault{Fake: NewFake()}
+	subs, _ := c.ListSubscriptions(ctx)
+
+	rep, err := FindExpiring(ctx, c, subs, 30*24*time.Hour, testClassifier())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range rep.Unreadable {
+		if u.Vault != "kv-app-dev" {
+			continue
+		}
+		if strings.Contains(u.Reason+u.Hint, "Key Vault Secrets User") {
+			t.Fatalf("a network failure must not be reported as a missing role: %+v", u)
+		}
+		return
+	}
+	t.Fatal("kv-app-dev should be reported as unreadable")
+}
+
+// unreachableVault fails with a timeout, as a vault whose private endpoint is
+// not linked to this VNet does.
+type unreachableVault struct{ *Fake }
+
+func (u unreachableVault) ListSecrets(ctx context.Context, uri string) ([]SecretMeta, error) {
+	if strings.Contains(uri, "kv-app-dev") {
+		return nil, context.DeadlineExceeded
+	}
+	return u.Fake.ListSecrets(ctx, uri)
 }

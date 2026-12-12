@@ -45,7 +45,7 @@ func newExpiringCmd(f *flags) *cobra.Command {
 				}
 			}
 
-			rep, err := azure.FindExpiring(ctx, client, subs, time.Duration(days)*24*time.Hour)
+			rep, err := azure.FindExpiring(ctx, client, subs, time.Duration(days)*24*time.Hour, nil)
 			if err != nil {
 				return err
 			}
@@ -92,7 +92,14 @@ func printExpiring(w io.Writer, rep azure.ExpiringReport, days int) {
 	}
 
 	if len(rep.Unreadable) > 0 {
-		_, _ = fmt.Fprintf(w, "%d vault(s) could not be listed: %v\n", len(rep.Unreadable), rep.Unreadable)
-		_, _ = fmt.Fprintln(w, "Needed role: Key Vault Secrets User.")
+		_, _ = fmt.Fprintf(w, "\n%d vault(s) could not be listed:\n", len(rep.Unreadable))
+		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		for _, u := range rep.Unreadable {
+			_, _ = fmt.Fprintf(tw, "  %s\t%s\n", u.Vault, u.Reason)
+			if u.Hint != "" {
+				_, _ = fmt.Fprintf(tw, "  \t→ %s\n", u.Hint)
+			}
+		}
+		_ = tw.Flush()
 	}
 }
