@@ -328,3 +328,14 @@ func (s *SDK) RecoverDeletedSecret(ctx context.Context, vaultURI, name string) e
 	_, err = c.RecoverDeletedSecret(ctx, name, nil)
 	return err
 }
+
+// DeleteSecret implements Client. On a soft-delete vault the secret remains
+// recoverable; this never purges.
+func (s *SDK) DeleteSecret(ctx context.Context, vaultURI, name string) error {
+	c, err := s.secretClient(vaultURI)
+	if err != nil {
+		return err
+	}
+	_, err = c.DeleteSecret(ctx, name, nil)
+	return err
+}

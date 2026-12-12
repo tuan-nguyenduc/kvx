@@ -81,6 +81,9 @@ type SecretStore interface {
 	SetSecret(ctx context.Context, vaultURI, name, value string, opts SetOptions) (SecretMeta, error)
 	UpdateSecretProperties(ctx context.Context, vaultURI, name, version string, p PropsUpdate) error
 
+	// DeleteSecret soft-deletes a secret. On a vault with soft delete, which
+	// is the default, it stays recoverable until its purge date.
+	DeleteSecret(ctx context.Context, vaultURI, name string) error
 	// ListDeletedSecrets returns secrets still recoverable from soft delete.
 	ListDeletedSecrets(ctx context.Context, vaultURI string) ([]DeletedSecret, error)
 	// RecoverDeletedSecret restores a soft-deleted secret.

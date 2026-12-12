@@ -194,6 +194,9 @@ func (m Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Toggle):
 		return m.startWrite(writeToggle)
 
+	case key.Matches(msg, m.keys.Remove):
+		return m.startWrite(writeDelete)
+
 	case key.Matches(msg, m.keys.Search):
 		if len(m.vaults) == 0 {
 			return m, nil

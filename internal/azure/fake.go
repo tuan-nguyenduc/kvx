@@ -3,10 +3,13 @@ package azure
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 )
 
 // Fake is an in-memory Client used by tests and --demo mode. All names and
@@ -204,6 +207,37 @@ func (f *Fake) ListVersions(ctx context.Context, vaultURI, name string) ([]Secre
 	return out, nil
 }
 
+// DeleteSecret implements Client by moving every version into soft delete.
+func (f *Fake) DeleteSecret(ctx context.Context, vaultURI, name string) error {
+	if err := f.begin(ctx); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	var kept []SecretValue
+	var latest *SecretMeta
+	for _, s := range f.secrets[vaultURI] {
+		if s.Name != name {
+			kept = append(kept, s)
+			continue
+		}
+		m := s.SecretMeta
+		latest = &m
+	}
+	if latest == nil {
+		return ErrNotFound
+	}
+	f.secrets[vaultURI] = kept
+
+	now := time.Now()
+	purge := now.AddDate(0, 0, 90)
+	f.deleted[vaultURI] = append(f.deleted[vaultURI], DeletedSecret{
+		SecretMeta: *latest, Deleted: &now, ScheduledPurge: &purge,
+	})
+	return nil
+}
+
 // SetSecret implements Client by appending a new version in memory.
 func (f *Fake) SetSecret(ctx context.Context, vaultURI, name, value string, opts SetOptions) (SecretMeta, error) {
 	if err := f.begin(ctx); err != nil {
@@ -214,6 +248,19 @@ func (f *Fake) SetSecret(ctx context.Context, vaultURI, name, value string, opts
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	// Key Vault keeps a deleted name reserved until it is purged, and answers
+	// 409 for anyone trying to reuse it. The fake must do the same or the UI
+	// is only ever tested against the easy path.
+	for _, d := range f.deleted[vaultURI] {
+		if d.Name == name {
+			return SecretMeta{}, &azcore.ResponseError{
+				StatusCode:  409,
+				ErrorCode:   "ObjectIsDeletedButRecoverable",
+				RawResponse: &http.Response{StatusCode: 409},
+			}
+		}
+	}
 	now := time.Now()
 	s := SecretValue{
 		SecretMeta: SecretMeta{

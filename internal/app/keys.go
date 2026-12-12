@@ -18,6 +18,7 @@ type KeyMap struct {
 	History  key.Binding
 	Search   key.Binding
 	Deleted  key.Binding
+	Remove   key.Binding
 	New      key.Binding
 	Edit     key.Binding
 	Toggle   key.Binding
@@ -43,6 +44,7 @@ func DefaultKeyMap() KeyMap {
 		History:  key.NewBinding(key.WithKeys("H"), key.WithHelp("H", "history")),
 		Search:   key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "find in all vaults")),
 		Deleted:  key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "deleted secrets")),
+		Remove:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "delete secret")),
 		New:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new secret")),
 		Edit:     key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit value")),
 		Toggle:   key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "toggle enabled")),
@@ -64,7 +66,7 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 		{k.NextPane, k.PrevPane, k.Left, k.Right, k.Enter},
 		{k.Reveal, k.WideView, k.Copy, k.CopyName, k.History},
 		{k.Search, k.Deleted},
-		{k.New, k.Edit, k.Toggle},
+		{k.New, k.Edit, k.Toggle, k.Remove},
 		{k.Switch, k.Refresh, k.Help, k.Quit},
 	}
 }

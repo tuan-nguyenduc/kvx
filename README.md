@@ -85,6 +85,7 @@ It exits non-zero if any check fails, so it works in scripts too.
 | `n` | new secret (needs `--allow-write`) |
 | `e` | set a new value (needs `--allow-write`) |
 | `d` | enable/disable a secret (needs `--allow-write`) |
+| `x` | delete a secret — soft delete, recoverable with `D` (needs `--allow-write`) |
 | `s` | switch subscription |
 | `r` | refresh the current pane |
 | `?` | full help |
@@ -230,6 +231,17 @@ Key Vault soft-deletes by default, so a secret someone removed is usually
 still recoverable. Press **`D`** in a vault to list what is recoverable and how
 long is left before each is purged. `enter` restores one — with `--allow-write`
 and a confirmation, like every other write.
+
+**`x`** deletes a secret, and says in the confirmation that this is a soft
+delete and still recoverable with `D`.
+
+`kvx` deliberately cannot **purge** (delete permanently). A purge cannot be
+undone, and a keypress in a TUI is the wrong place for it — use
+`az keyvault secret purge` when you mean it.
+
+While a name is deleted but not purged, Key Vault keeps it reserved: creating
+a secret with that name fails. `kvx` recognises that and tells you to recover
+it with `D` rather than reporting an unexplained error.
 
 ## Required Azure roles
 

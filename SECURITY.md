@@ -55,6 +55,10 @@ the UI stays responsive. They are not persisted either.
   cannot write to a vault.
 - **Cancelling wipes.** `esc` or `ctrl+c` during a write drops the typed value
   from memory.
+- **Delete is soft delete.** `x` calls Key Vault's delete, which on a
+  soft-delete vault — the default — leaves the secret recoverable with `D`
+  until its purge date. `kvx` has no purge: it cannot destroy a secret
+  permanently, by design.
 
 `TestEditRequiresConfirmation`, `TestEnterAloneDoesNotConfirmAWrite` and
 `TestWriteKeysDoNothingWithoutAllowWrite` assert that **zero** calls reach

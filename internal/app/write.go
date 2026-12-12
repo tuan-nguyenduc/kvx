@@ -19,6 +19,7 @@ const (
 	writeEdit                     // set a new value on an existing secret
 	writeToggle                   // enable or disable a version
 	writeRecover                  // restore a soft-deleted secret
+	writeDelete                   // soft-delete a secret
 )
 
 // writeStep is where a flow has got to.
@@ -63,6 +64,16 @@ func (m Model) startWrite(kind writeKind) (tea.Model, tea.Cmd) {
 		}
 		m.flow = &writeFlow{kind: writeEdit, step: stepValue, name: m.detail.Meta().Name}
 		m.dialog = ui.NewPrompt("New value", "For "+m.detail.Meta().Name+" in "+m.vault.Name, "value", true)
+	case writeDelete:
+		if m.detail.Empty() {
+			return m, notice("Pick a secret first.")
+		}
+		name := m.detail.Meta().Name
+		m.flow = &writeFlow{kind: writeDelete, step: stepConfirm, name: name}
+		m.dialog = ui.NewConfirm("Delete secret?",
+			fmt.Sprintf("Delete %s from vault %s?\n\nSoft delete keeps it recoverable with D until Key Vault purges it. "+
+				"This does not purge.", ui.Sanitize(name), m.vault.Name))
+		m.dialog.SetWidth(min(max(m.width-20, 32), 70))
 	case writeToggle:
 		if m.detail.Empty() {
 			return m, notice("Pick a secret first.")
@@ -163,6 +174,18 @@ func (m Model) performWrite(f writeFlow) tea.Cmd {
 
 	if f.kind == writeRecover {
 		return m.recoverSelected(f.name)
+	}
+
+	if f.kind == writeDelete {
+		vaultURI, vaultName := m.vault.URI, m.vault.Name
+		return m.run(vaultURI, func(ctx context.Context) (tea.Msg, error) {
+			err := m.client.DeleteSecret(ctx, vaultURI, f.name)
+			return writeDoneMsg{
+				vaultURI: vaultURI,
+				name:     f.name,
+				what:     fmt.Sprintf("Deleted %s from %s — press D to recover it", f.name, vaultName),
+			}, err
+		})
 	}
 
 	if f.kind == writeToggle {

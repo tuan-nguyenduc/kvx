@@ -20,6 +20,7 @@ var (
 	ErrPrivateEndpoint = errors.New("vault reachable only over a private endpoint")
 	ErrNetwork         = errors.New("network error")
 	ErrNotFound        = errors.New("not found")
+	ErrConflict        = errors.New("name is in use by a deleted secret")
 	ErrUnknown         = errors.New("unexpected error")
 )
 
@@ -138,6 +139,15 @@ func (c *Classifier) Classify(ctx context.Context, vaultURI string, err error) *
 	}
 
 	switch statusCode(err) {
+	case 409:
+		// Key Vault keeps a deleted name reserved until it is purged, so
+		// recreating one fails here rather than at the name's own request.
+		return &Diagnosis{
+			Class:   ErrConflict,
+			Message: "That name belongs to a secret that is deleted but still recoverable.",
+			Hint:    "Press D to recover it, or purge it first with `az keyvault secret purge`.",
+			Raw:     err,
+		}
 	case 404:
 		return &Diagnosis{Class: ErrNotFound, Message: "Secret not found (it may have been deleted).", Raw: err}
 	case 401:

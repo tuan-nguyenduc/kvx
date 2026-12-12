@@ -60,6 +60,7 @@ func TestClassify(t *testing.T) {
 		{"403 from public ip", publicDNS, vaultURI, respErr(403, "Forbidden"), ErrPrivateEndpoint},
 		{"403 ForbiddenByConnection", privateDNS, vaultURI, respErr(403, "ForbiddenByConnection"), ErrPrivateEndpoint},
 		{"404", privateDNS, vaultURI, respErr(404, "SecretNotFound"), ErrNotFound},
+		{"409 deleted name", privateDNS, vaultURI, respErr(409, "ObjectIsDeletedButRecoverable"), ErrConflict},
 		{"sentinel not found", privateDNS, vaultURI, ErrNotFound, ErrNotFound},
 		{"timeout", privateDNS, vaultURI, context.DeadlineExceeded, ErrNetwork},
 		{"connection refused", privateDNS, vaultURI, errors.New("dial tcp 10.1.2.4:443: connect: connection refused"), ErrNetwork},
@@ -92,6 +93,17 @@ func TestClassify(t *testing.T) {
 				t.Errorf("message must be a single line: %q", d.Message)
 			}
 		})
+	}
+}
+
+func TestClassifyConflictPointsAtRecovery(t *testing.T) {
+	c := &Classifier{Resolver: stubResolver{addrs: ips("10.0.0.4")}}
+	d := c.Classify(context.Background(), vaultURI, respErr(409, "ObjectIsDeletedButRecoverable"))
+	if !strings.Contains(d.Hint, "D to recover") {
+		t.Fatalf("a 409 should point at recovery, got %q", d.Hint)
+	}
+	if strings.Contains(d.Message, "unexpected") {
+		t.Fatalf("a 409 is a known case, not an unknown one: %q", d.Message)
 	}
 }
 
