@@ -36,7 +36,8 @@ Prefer to do it yourself? Download an archive from the
 [releases page](https://github.com/tuan-nguyenduc/kvx/releases), check it
 against `checksums.txt`, and copy the `kvx` binary onto your `PATH`. Binaries
 are static (`CGO_ENABLED=0`) for linux, darwin and windows on amd64 and arm64,
-so a jump host needs nothing installed.
+so a jump host needs nothing installed. Linux and macOS are what `kvx` is used
+on; the Windows builds are untested.
 
 From source:
 
@@ -335,6 +336,14 @@ goreleaser release --snapshot --clean
 
 No test in the default build touches real Azure: `internal/azure/fake.go` backs
 both the tests and `--demo`.
+
+## Stability
+
+Before 1.0, keys, flags and the config file may change in a minor release —
+several already have; see [CHANGELOG.md](CHANGELOG.md). 1.0 will freeze that
+contract.
+
+Windows binaries are built but have never been run. Treat them as unverified.
 
 ## License
 
