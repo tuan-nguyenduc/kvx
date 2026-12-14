@@ -24,7 +24,10 @@ test-integration:
 lint:
 	golangci-lint run
 
-demo: build
+# The version is baked into the recording, so record the released version
+# rather than whatever git describe makes of the current commit.
+demo:
+	$(MAKE) build VERSION=$$(git describe --tags --abbrev=0)
 	vhs demo.tape
 
 clean:
