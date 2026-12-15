@@ -15,7 +15,7 @@ Hide
 Type "clear" Enter
 Show
 
-Type "kvx --demo --subscription contoso-dev" Sleep 400ms Enter
+Type "kvx --demo --allow-write --subscription contoso-dev" Sleep 400ms Enter
 Sleep 2s
 
 # Browse a vault and fuzzy-find a secret.
@@ -39,5 +39,14 @@ Type "F" Sleep 1.5s
 Type "key" Sleep 2s
 Enter Sleep 600ms
 Enter Sleep 2.5s
+
+# Delete it. Soft delete, so it stays recoverable — the confirmation says so.
+Type "x" Sleep 2.5s
+Type "y" Sleep 2s
+
+# D lists what is recoverable, with the time left before Key Vault purges it.
+Type "D" Sleep 2.5s
+Enter Sleep 2s
+Type "y" Sleep 2.5s
 
 Type "q" Sleep 1s
