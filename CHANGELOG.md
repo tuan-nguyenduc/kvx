@@ -8,6 +8,15 @@ minor release — and several have. See [Stability](#stability).
 
 ## [Unreleased]
 
+### Security
+- Upgraded `golang.org/x/net` and pinned the Go toolchain to 1.27.5, clearing
+  12 known vulnerabilities that affected the built binaries — six in
+  `golang.org/x/net`, six in the standard library's `net/http`,
+  `encoding/json` and `mime/multipart`.
+- CI now fails on any known vulnerability in a dependency or the toolchain
+  (`govulncheck`), so this cannot go unnoticed again. `make vuln` runs the
+  same check locally.
+
 ## [0.6.0] — 2026-12-12
 
 ### Added

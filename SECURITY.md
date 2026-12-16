@@ -158,6 +158,10 @@ Workflow actions are pinned to commit SHAs rather than tags, since a tag can
 be moved to point at different code, and both workflows run with the least
 permissions they need.
 
+CI fails on any known vulnerability in a dependency or in the Go toolchain
+(`govulncheck`), so a release cannot be cut on a vulnerable build. Run the same
+check locally with `make vuln`.
+
 ## Reporting a vulnerability
 
 Open a [security advisory](https://github.com/tuan-nguyenduc/kvx/security/advisories/new)

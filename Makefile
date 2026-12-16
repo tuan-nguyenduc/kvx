@@ -5,7 +5,7 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
 
-.PHONY: build run test test-integration lint demo clean
+.PHONY: build run test test-integration lint vuln demo clean
 
 build:
 	CGO_ENABLED=0 go build -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/kvx
@@ -23,6 +23,10 @@ test-integration:
 
 lint:
 	golangci-lint run
+
+# Known vulnerabilities in dependencies and in the toolchain.
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 # The version is baked into the recording, so record the released version
 # rather than whatever git describe makes of the current commit.
