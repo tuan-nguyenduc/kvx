@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # Go modules. A vulnerable dependency reached the released binaries once
+  # already and was only found by running govulncheck by hand.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # One PR for the Azure SDK: its modules move together.
+      azure-sdk:
+        patterns:
+          - "github.com/Azure/azure-sdk-for-go/*"
+      charm:
+        patterns:
+          - "charm.land/*"
+          - "github.com/charmbracelet/*"
+
+  # Workflow actions are pinned to commit SHAs, which is safer but means they
+  # never move on their own. This is what moves them.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(ci)"

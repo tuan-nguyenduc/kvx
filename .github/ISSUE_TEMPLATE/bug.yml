@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in kvx does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste a secret value.** `kvx` escapes values for display, but
+        an issue is public. Redact anything that came out of a vault.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got instead.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: kvx version
+      description: Output of `kvx version`.
+      placeholder: 0.6.0 (43598cb, built 2026-12-12T09:25:52Z)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: access
+    attributes:
+      label: How do you reach the host running kvx?
+      description: >
+        This decides whether clipboard escapes work at all, and it is the
+        single most common cause of "copy does nothing".
+      options:
+        - Local terminal
+        - SSH
+        - Azure Bastion, native client (az network bastion ssh)
+        - Azure Bastion, browser session in the portal
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal
+      description: Output of `echo $TERM_PROGRAM` and `echo $TERM`.
+      placeholder: Apple_Terminal / xterm-256color
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: kvx doctor output
+      description: >
+        For anything involving a vault being unreachable or refusing, run
+        `kvx doctor <vault>` and paste the five lines. Vault names are not
+        secret; redact them if yours are sensitive.
+      render: text
