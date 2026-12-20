@@ -8,6 +8,8 @@ minor release — and several have. See [Stability](#stability).
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-20
+
 ### Security
 - Upgraded `golang.org/x/net` and pinned the Go toolchain to 1.27.5, clearing
   12 known vulnerabilities that affected the built binaries — six in
@@ -181,7 +183,8 @@ after the tool has been used against real vaults for a while without needing
 to change. Windows binaries are built but have never been run; treat them as
 unverified until that changes.
 
-[Unreleased]: https://github.com/tuan-nguyenduc/kvx/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/tuan-nguyenduc/kvx/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/tuan-nguyenduc/kvx/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/tuan-nguyenduc/kvx/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/tuan-nguyenduc/kvx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/tuan-nguyenduc/kvx/compare/v0.3.0...v0.4.0
